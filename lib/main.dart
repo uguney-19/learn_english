@@ -40,6 +40,14 @@ Future<AppServices> initServices() async {
           ? _emulatorOptions
           : DefaultFirebaseOptions.currentPlatform,
     );
+    if (!useEmulator) {
+      // Veriler tarayıcıda saklanır; sayfa yenilenince yalnız değişenler
+      // sunucudan okunur (günlük okuma kotası için).
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        webPersistentTabManager: WebPersistentMultipleTabManager(),
+      );
+    }
     if (useEmulator) {
       await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
       FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);

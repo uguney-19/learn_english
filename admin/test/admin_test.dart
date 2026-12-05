@@ -6,8 +6,10 @@ import 'package:learn_core/learn_core.dart';
 import 'package:learn_english_admin/main.dart';
 import 'package:learn_english_admin/pages/dashboard_page.dart';
 import 'package:learn_english_admin/pages/quizzes_page.dart';
+import 'package:learn_english_admin/pages/words_page.dart';
 import 'package:learn_english_admin/session.dart';
 import 'package:learn_english_admin/theme.dart';
+import 'package:learn_english_admin/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<FakeFirebaseFirestore> _seed() async {
@@ -104,6 +106,34 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 }
 
 void main() {
+  test('kota dolunca anlaşılır hata mesajı', () {
+    expect(
+      firestoreErrorMessage(
+        FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'resource-exhausted',
+        ),
+      ),
+      contains('günlük kullanım kotası doldu'),
+    );
+  });
+
+  testWidgets('sayfa değiştirip geri dönünce sayfa yeniden kurulmaz', (
+    tester,
+  ) async {
+    final db = await _seed();
+    await _pump(
+      tester,
+      AdminApp(auth: _auth('admin1', 'admin@okul.com'), db: db),
+    );
+    await _tap(tester, _nav('Kelimeler'));
+    final state = tester.state(find.byType(WordsPage));
+    await _tap(tester, _nav('Quizler'));
+    expect(find.byType(WordsPage), findsNothing); // gizli
+    await _tap(tester, _nav('Kelimeler'));
+    expect(tester.state(find.byType(WordsPage)), same(state));
+  });
+
   testWidgets('giriş yapılmamışsa giriş sayfası', (tester) async {
     await _pump(
       tester,
