@@ -1,17 +1,25 @@
-name: Firestore dışa aktarımı (Supabase'e taşıma)
+name: Firebase'den Supabase'e aktarım
 
-# Tek seferlik: Firestore ve Firebase Auth verilerini okuyup 1 gün saklanan
-# gizli bir dosyaya (artifact) yazar. Firebase'de hiçbir şeyi değiştirmez.
-# TASLAK: Yalnızca elle başlatılır; aktarım yöntemi kararlaştırılınca
-# (doğrudan Supabase'e yazma) güncellenecek.
+# Tek seferlik: Firestore ve Firebase Auth verilerini okuyup doğrudan Supabase
+# veritabanına yazar. Veriler yalnızca bu işin belleğinden geçer; dosyaya ya da
+# günlüğe yazılmaz (günlükte yalnızca sayılar görünür). Firebase'de hiçbir şeyi
+# değiştirmez. Supabase boş değilse hiçbir şey yazmadan durur.
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/cloud-environment-setup-2szxll]
+    paths:
+      - .github/workflows/firestore-export.yml
 
 permissions:
   contents: read
 
+concurrency:
+  group: supabase-migration
+  cancel-in-progress: false
+
 jobs:
-  export:
+  migrate:
     runs-on: ubuntu-latest
     env:
       FIREBASE_PROJECT: learning-english-cb070
@@ -20,19 +28,24 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Bağımlılıklar
+      - name: Gizli değerleri denetle
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          [ -n "$SA" ] || { echo "::error::FIREBASE_SERVICE_ACCOUNT eksik"; exit 1; }
+          [ -n "$DB" ] || { echo "::error::SUPABASE_DB_URL eksik"; exit 1; }
+      - name: Bağımlılıklar ve testler
         working-directory: tool/firestore_export
-        run: npm install --no-audit --no-fund
-      - name: Dışa aktar
+        run: |
+          npm ci --no-audit --no-fund
+          node --test
+      - name: Aktar
         working-directory: tool/firestore_export
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
-          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node export.mjs "$RUNNER_TEMP/firestore-export.json"
-          rm -f "$RUNNER_TEMP/sa.json"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: firestore-export
-          path: ${{ runner.temp }}/firestore-export.json
-          retention-days: 1
+          trap 'rm -f "$RUNNER_TEMP/sa.json"' EXIT
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" node migrate.mjs

@@ -1,9 +1,13 @@
 {
-  "name": "firestore-export",
+  "name": "firestore-to-supabase",
   "private": true,
   "type": "module",
-  "description": "Firestore ve Firebase Auth verilerini tek bir JSON dosyasına aktarır (Supabase'e taşıma için).",
+  "description": "Firestore ve Firebase Auth verilerini doğrudan Supabase veritabanına aktarır.",
+  "scripts": {
+    "test": "node --test"
+  },
   "dependencies": {
-    "firebase-admin": "14.5.1"
+    "firebase-admin": "14.5.1",
+    "pg": "8.23.1"
   }
 }
