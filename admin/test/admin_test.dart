@@ -282,6 +282,54 @@ void main() {
     expect(saved['classIds'], ['C1']);
   });
 
+  testWidgets('quiz penceresinde kategoriye göre süzüp hepsini seçer', (
+    tester,
+  ) async {
+    final db = await _seed();
+    for (final (id, en, tr) in [
+      ('f1', 'apple', 'elma'),
+      ('f2', 'bread', 'ekmek'),
+    ]) {
+      await db.doc('words/$id').set({
+        'english': en,
+        'turkish': tr,
+        'level': 'A1',
+        'category': 'Yiyecek',
+        'createdBy': 't1',
+      });
+    }
+    await _pump(
+      tester,
+      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
+    );
+    await _tap(tester, _nav('Quizler'));
+    await _tap(tester, find.text('Quiz oluştur'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Başlık *'),
+      'Yiyecekler',
+    );
+    expect(find.text('Görünen 5 kelimeyi seç'), findsOneWidget);
+
+    await _tap(tester, find.byType(DropdownMenu<String>).last); // Kategori
+    await _tap(tester, find.text('Yiyecek (2)').last);
+    expect(find.text('apple – elma'), findsOneWidget);
+    expect(find.text('cat – kedi'), findsNothing);
+
+    await _tap(tester, find.text('Görünen 2 kelimeyi seç'));
+    expect(find.text('2 seçili'), findsOneWidget);
+    await _tap(tester, find.text('Kaydet'));
+
+    final saved =
+        (await db
+                .collection('quizzes')
+                .where('title', isEqualTo: 'Yiyecekler')
+                .get())
+            .docs
+            .single
+            .data();
+    expect(saved['wordIds'], ['f1', 'f2']);
+  });
+
   testWidgets('sınıf açar ve katılma kodunu gösterir', (tester) async {
     final db = await _seed();
     await _pump(

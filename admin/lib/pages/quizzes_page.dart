@@ -342,6 +342,13 @@ class _QuizDialogState extends State<QuizDialog> {
   };
   String _query = '';
   String _filterLevel = '';
+  String _filterCategory = '';
+
+  /// Kelimelerde geçen kategoriler (alfabetik).
+  late final List<String> _categories = {
+    for (final w in widget.words)
+      if (w.category.isNotEmpty) w.category,
+  }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
   String? _error;
 
   @override
@@ -355,6 +362,9 @@ class _QuizDialogState extends State<QuizDialog> {
     final q = _query.trim().toLowerCase();
     return widget.words.where((w) {
       if (_filterLevel.isNotEmpty && w.level != _filterLevel) return false;
+      if (_filterCategory.isNotEmpty && w.category != _filterCategory) {
+        return false;
+      }
       return q.isEmpty ||
           w.english.toLowerCase().contains(q) ||
           w.turkish.toLowerCase().contains(q);
@@ -534,7 +544,7 @@ class _QuizDialogState extends State<QuizDialog> {
                       child: Text(
                         allVisibleSelected
                             ? 'Görünenleri bırak'
-                            : 'Görünenlerin hepsini seç',
+                            : 'Görünen ${visible.length} kelimeyi seç',
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -562,6 +572,24 @@ class _QuizDialogState extends State<QuizDialog> {
                       const DropdownMenuEntry(value: '', label: 'Tümü'),
                       for (final l in kLevels)
                         DropdownMenuEntry(value: l, label: l),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  DropdownMenu<String>(
+                    width: 170,
+                    enabled: _categories.isNotEmpty,
+                    initialSelection: _filterCategory,
+                    label: const Text('Kategori'),
+                    onSelected: (v) =>
+                        setState(() => _filterCategory = v ?? ''),
+                    dropdownMenuEntries: [
+                      const DropdownMenuEntry(value: '', label: 'Tümü'),
+                      for (final c in _categories)
+                        DropdownMenuEntry(
+                          value: c,
+                          label:
+                              '$c (${widget.words.where((w) => w.category == c).length})',
+                        ),
                     ],
                   ),
                 ],
