@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/sample_words.dart';
 import 'firebase_options.dart';
@@ -139,6 +140,9 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
+/// Cihazda saklanan kelime listesinin sürümü (bkz. loadWordsCached).
+const _wordsVersionKey = 'wordsVersion';
+
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   List<Word>? _words;
@@ -183,7 +187,12 @@ class _HomeShellState extends State<HomeShell> {
     final content = widget.services.content;
     if (content != null) {
       try {
-        final loaded = await content.loadWords();
+        final prefs = await SharedPreferences.getInstance();
+        final result = await content.loadWordsCached(
+          syncedVersion: prefs.getInt(_wordsVersionKey),
+        );
+        await prefs.setInt(_wordsVersionKey, result.version);
+        final loaded = result.words;
         // Sunucuda 2'den az kelime varsa (henüz eklenmediyse) örnek liste kullanılır.
         if (loaded.length >= 2) words = loaded;
         quizzes = await content.loadPublishedQuizzes();

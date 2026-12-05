@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:learn_english/main.dart';
 import 'package:learn_english/services/auth_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fakes.dart';
 
@@ -50,6 +51,8 @@ Future<void> _answer(
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   test('Firebase hata kodları Türkçe mesaja çevrilir', () {
     expect(
       authErrorMessage('invalid-credential'),

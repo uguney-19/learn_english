@@ -54,7 +54,10 @@ void main() {
     });
 
     test('seviyesiz quiz', () {
-      final q = QuizDef.fromMap({'title': 'T', 'wordIds': ['a', 'b']});
+      final q = QuizDef.fromMap({
+        'title': 'T',
+        'wordIds': ['a', 'b'],
+      });
       expect(q.levels, isEmpty);
       expect(q.toMap()['level'], '');
     });
@@ -103,6 +106,42 @@ void main() {
   });
 
   group('ContentRepository', () {
+    test(
+      'kelime değişince sürüm artar; aynı sürümde önbellek kullanılır',
+      () async {
+        final db = FakeFirebaseFirestore();
+        final repo = ContentRepository(db);
+        expect(await repo.wordsVersion(), 0);
+
+        await repo.addWord(
+          const Word(english: 'cat', turkish: 'kedi'),
+          uid: 't1',
+        );
+        await repo.importWords(const [
+          Word(english: 'dog', turkish: 'köpek'),
+        ], uid: 't1');
+        expect(await repo.wordsVersion(), 2);
+
+        // Cihazdaki sürüm eskiyse sunucudan indirir.
+        var r = await repo.loadWordsCached(syncedVersion: 1);
+        expect((r.fromCache, r.version, r.words.length), (false, 2, 2));
+        // İlk açılış (sürüm yok) da sunucudan indirir.
+        r = await repo.loadWordsCached();
+        expect(r.fromCache, isFalse);
+        // Sürüm aynıysa önbellekten.
+        r = await repo.loadWordsCached(syncedVersion: 2);
+        expect((r.fromCache, r.words.length), (true, 2));
+
+        final id = r.words.firstWhere((w) => w.english == 'cat').id;
+        await repo.updateWord(Word(id: id, english: 'cat', turkish: 'pisi'));
+        await repo.deleteWord(r.words.firstWhere((w) => w.english == 'dog').id);
+        expect(await repo.wordsVersion(), 4);
+        r = await repo.loadWordsCached(syncedVersion: 2);
+        expect(r.fromCache, isFalse);
+        expect(r.words.single.turkish, 'pisi');
+      },
+    );
+
     test('kelime ekler, günceller, siler', () async {
       final repo = ContentRepository(db);
       await repo.addWord(

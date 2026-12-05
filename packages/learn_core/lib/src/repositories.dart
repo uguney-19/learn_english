@@ -32,19 +32,71 @@ class ContentRepository {
   Future<List<Word>> loadWords() async =>
       _toWords(await _words.orderBy('english').get());
 
+  /// Kelime listesinin sürümünü tutan belge. Panel her kelime değişikliğinde
+  /// sürümü artırır; öğrenci uygulaması sürüm aynıysa kelimeleri yeniden
+  /// indirmez (günlük okuma kotası için).
+  DocumentReference<Map<String, dynamic>> get _meta =>
+      db.collection(Paths.meta).doc('content');
+
+  void _bumpWordsVersion(WriteBatch batch) => batch.set(_meta, {
+    'wordsVersion': FieldValue.increment(1),
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+
+  /// Sunucudaki kelime sürümü (belge yoksa 0).
+  Future<int> wordsVersion() async =>
+      ((await _meta.get()).data()?['wordsVersion'] as num?)?.toInt() ?? 0;
+
+  /// Kelimeleri yükler: sunucudaki sürüm [syncedVersion] ile aynıysa cihazdaki
+  /// önbellekten okur (1 okuma), değilse ya da önbellek boşsa sunucudan
+  /// indirir. Dönen `version`, bu listenin sürümüdür; bir dahaki açılışta
+  /// [syncedVersion] olarak verilmelidir.
+  Future<({List<Word> words, int version, bool fromCache})> loadWordsCached({
+    int? syncedVersion,
+  }) async {
+    final version = await wordsVersion();
+    if (version == syncedVersion) {
+      try {
+        final cached = _toWords(
+          await _words
+              .orderBy('english')
+              .get(const GetOptions(source: Source.cache)),
+        );
+        if (cached.isNotEmpty) {
+          return (words: cached, version: version, fromCache: true);
+        }
+      } catch (_) {
+        // Önbellek yoksa sunucudan okunur.
+      }
+    }
+    return (words: await loadWords(), version: version, fromCache: false);
+  }
+
   Stream<List<Word>> watchWords() =>
       _words.orderBy('english').snapshots().map(_toWords);
 
-  Future<void> addWord(Word word, {required String uid}) => _words.add({
-    ...word.toMap(),
-    'createdBy': uid,
-    'createdAt': FieldValue.serverTimestamp(),
-  });
+  Future<void> addWord(Word word, {required String uid}) {
+    final batch = db.batch()
+      ..set(_words.doc(), {
+        ...word.toMap(),
+        'createdBy': uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    _bumpWordsVersion(batch);
+    return batch.commit();
+  }
 
-  Future<void> updateWord(Word word) =>
-      _words.doc(word.id).update(word.toMap());
+  Future<void> updateWord(Word word) {
+    final batch = db.batch()..update(_words.doc(word.id), word.toMap());
+    _bumpWordsVersion(batch);
+    return batch.commit();
+  }
 
-  Future<void> deleteWord(String id) => _words.doc(id).delete();
+  Future<void> deleteWord(String id) {
+    final batch = db.batch()..delete(_words.doc(id));
+    _bumpWordsVersion(batch);
+    return batch.commit();
+  }
 
   /// Kelimeleri toplu ekler. İngilizcesi (büyük/küçük harf farkı gözetmeden)
   /// zaten kayıtlı olanlar atlanır. Eklenen ve atlanan sayısını döner.
@@ -69,6 +121,7 @@ class ContentRepository {
           'createdAt': FieldValue.serverTimestamp(),
         });
       }
+      _bumpWordsVersion(batch);
       await batch.commit();
     }
     return (added: fresh.length, skipped: words.length - fresh.length);

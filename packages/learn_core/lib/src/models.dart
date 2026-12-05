@@ -11,6 +11,7 @@ abstract final class Paths {
   static const words = 'words';
   static const quizzes = 'quizzes';
   static const quizResults = 'quizResults';
+  static const meta = 'meta';
 }
 
 DateTime? readDate(Object? value) => switch (value) {
@@ -149,6 +150,7 @@ class QuizDef {
   final String title;
   final String description;
   final List<String> wordIds;
+
   /// Quizin seviyeleri (ör. A1, A2, C1), [kLevels] sırasıyla. Boş olabilir.
   final List<String> levels;
   final bool published;
@@ -156,7 +158,10 @@ class QuizDef {
   /// Seviyeleri [kLevels] sırasına dizer, geçersiz ve yinelenenleri atar.
   static List<String> sortLevels(Iterable<String> levels) {
     final set = levels.map((l) => l.trim().toUpperCase()).toSet();
-    return [for (final l in kLevels) if (set.contains(l)) l];
+    return [
+      for (final l in kLevels)
+        if (set.contains(l)) l,
+    ];
   }
 
   /// Eski belgelerde tek `level` alanı vardı; yenilerde `levels` listesi.

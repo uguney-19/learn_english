@@ -8,7 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, collectionGroup,
-  getDocs, query, where, orderBy, limit, serverTimestamp, Timestamp, writeBatch,
+  getDocs, query, where, orderBy, limit, serverTimestamp, Timestamp, writeBatch, increment,
 } from 'firebase/firestore';
 
 // Kurallar dosyası: package.json'daki test betiği RULES_PATH'i ayarlar.
@@ -154,6 +154,29 @@ describe('kelimeler', () => {
   test('admin her kelimeyi düzenler ve siler', async () => {
     await assertSucceeds(updateDoc(doc(as('admin1'), 'words/w2'), { level: 'A2' }));
     await assertSucceeds(deleteDoc(doc(as('admin1'), 'words/w2')));
+  });
+});
+
+describe('kelime sürümü', () => {
+  const bump = () => ({ wordsVersion: increment(1), updatedAt: serverTimestamp() });
+  test('öğrenci okur', () => assertSucceeds(getDoc(doc(as('s1'), 'meta/content'))));
+  test('giriş yapmayan okuyamaz', () => assertFails(getDoc(doc(anon(), 'meta/content'))));
+  test('öğrenci sürümü değiştiremez', () => assertFails(setDoc(doc(as('s1'), 'meta/content'), bump(), { merge: true })));
+  test('öğretmen kelimeyle birlikte sürümü artırır', async () => {
+    const db = as('t1');
+    const b = writeBatch(db);
+    b.set(doc(collection(db, 'words')), word());
+    b.set(doc(db, 'meta/content'), bump(), { merge: true });
+    await assertSucceeds(b.commit());
+    await assertSucceeds(setDoc(doc(db, 'meta/content'), bump(), { merge: true }));
+    const v = (await getDoc(doc(db, 'meta/content'))).data().wordsVersion;
+    if (v !== 2) throw new Error(`sürüm 2 olmalı, ${v}`);
+  });
+  test('sürüm geri alınamaz, başka alan yazılamaz', async () => {
+    const db = as('t1');
+    await assertSucceeds(setDoc(doc(db, 'meta/content'), bump(), { merge: true }));
+    await assertFails(setDoc(doc(db, 'meta/content'), { wordsVersion: 0, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'meta/content'), { a: 1, ...bump() }, { merge: true }));
   });
 });
 
