@@ -1,11 +1,11 @@
 {
-    "name": "learn_english_admin",
-    "short_name": "learn_english_admin",
+    "name": "İngilizce Öğren – Yönetim Paneli",
+    "short_name": "Yönetim",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "learn_english öğretmen ve admin paneli",
+    "background_color": "#3F51B5",
+    "theme_color": "#3F51B5",
+    "description": "Öğretmen ve admin yönetim paneli",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

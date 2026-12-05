@@ -8,7 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, collectionGroup,
-  getDocs, query, where, orderBy, limit, serverTimestamp, Timestamp, writeBatch,
+  getDocs, query, where, orderBy, limit, serverTimestamp, Timestamp, writeBatch, increment,
 } from 'firebase/firestore';
 
 // Kurallar dosyası: package.json'daki test betiği RULES_PATH'i ayarlar.
@@ -157,6 +157,29 @@ describe('kelimeler', () => {
   });
 });
 
+describe('kelime sürümü', () => {
+  const bump = () => ({ wordsVersion: increment(1), updatedAt: serverTimestamp() });
+  test('öğrenci okur', () => assertSucceeds(getDoc(doc(as('s1'), 'meta/content'))));
+  test('giriş yapmayan okuyamaz', () => assertFails(getDoc(doc(anon(), 'meta/content'))));
+  test('öğrenci sürümü değiştiremez', () => assertFails(setDoc(doc(as('s1'), 'meta/content'), bump(), { merge: true })));
+  test('öğretmen kelimeyle birlikte sürümü artırır', async () => {
+    const db = as('t1');
+    const b = writeBatch(db);
+    b.set(doc(collection(db, 'words')), word());
+    b.set(doc(db, 'meta/content'), bump(), { merge: true });
+    await assertSucceeds(b.commit());
+    await assertSucceeds(setDoc(doc(db, 'meta/content'), bump(), { merge: true }));
+    const v = (await getDoc(doc(db, 'meta/content'))).data().wordsVersion;
+    if (v !== 2) throw new Error(`sürüm 2 olmalı, ${v}`);
+  });
+  test('sürüm geri alınamaz, başka alan yazılamaz', async () => {
+    const db = as('t1');
+    await assertSucceeds(setDoc(doc(db, 'meta/content'), bump(), { merge: true }));
+    await assertFails(setDoc(doc(db, 'meta/content'), { wordsVersion: 0, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, 'meta/content'), { a: 1, ...bump() }, { merge: true }));
+  });
+});
+
 describe('hazır quizler', () => {
   test('öğrenci yayınlanmış quizi okur', () => assertSucceeds(getDoc(doc(as('s1'), 'quizzes/q1'))));
   test('öğrenci taslağı okuyamaz', () => assertFails(getDoc(doc(as('s1'), 'quizzes/q2'))));
@@ -169,6 +192,22 @@ describe('hazır quizler', () => {
   test('öğretmen kendi quizini yayınlar', () => assertSucceeds(updateDoc(doc(as('t1'), 'quizzes/q2'), { published: true })));
   test('öğretmen başkasının quizini değiştiremez', () => assertFails(updateDoc(doc(as('t2'), 'quizzes/q1'), { published: false })));
   test('admin her quizi siler', () => assertSucceeds(deleteDoc(doc(as('admin1'), 'quizzes/q1'))));
+  test('quiz birden çok seviye alır', () => assertSucceeds(addDoc(collection(as('t1'), 'quizzes'), quiz({ levels: ['A1', 'A2', 'C1'], level: 'A1' }))));
+  test('geçersiz seviye reddedilir', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ levels: ['A1', 'D9'] }))));
+  test('seviyeler liste olmalı', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ levels: 'A1' }))));
+  test('öğretmen quizinin seviyelerini değiştirir', () => assertSucceeds(updateDoc(doc(as('t1'), 'quizzes/q2'), { levels: ['B1', 'B2'], level: 'B1' })));
+  test('öğretmen quizi kendi sınıfına atar', () => assertSucceeds(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: ['C1'] }))));
+  test('öğretmen quizi başka öğretmenin sınıfına atayamaz', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: ['C1', 'C2'] }))));
+  test('öğretmen quizi olmayan sınıfa atayamaz', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: ['YOK'] }))));
+  test('öğretmen en fazla 5 sınıf seçer', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: ['C1', 'C1', 'C1', 'C1', 'C1', 'C1'] }))));
+  test('sınıf listesi liste olmalı', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: 'C1' }))));
+  test('admin quizi herhangi bir sınıfa atar', () => assertSucceeds(addDoc(collection(as('admin1'), 'quizzes'), quiz({ createdBy: 'admin1', classIds: ['C1', 'C2'] }))));
+  test('öğretmen kendi quizinin sınıfını değiştirir', () => assertSucceeds(updateDoc(doc(as('t1'), 'quizzes/q2'), { classIds: ['C1'] })));
+  test('öğretmen kendi quizini başka sınıfa taşıyamaz', () => assertFails(updateDoc(doc(as('t1'), 'quizzes/q2'), { classIds: ['C2'] })));
+  test('admin sınıf atadıysa öğretmen quizini yine düzenler', async () => {
+    await assertSucceeds(updateDoc(doc(as('admin1'), 'quizzes/q1'), { classIds: ['C2'] }));
+    await assertSucceeds(updateDoc(doc(as('t1'), 'quizzes/q1'), { title: 'Yeni ad', classIds: ['C2'] }));
+  });
 });
 
 describe('diğer', () => {

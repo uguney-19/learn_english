@@ -12,6 +12,7 @@ rules_version = '2';
 //                                   (kodla katılmak için); listeleme yalnız öğretmen/admin.
 // words/{id}                      : giriş yapan okur; öğretmen/admin ekler; ekleyen ya da admin değiştirir.
 // quizzes/{id}                    : yayınlanmışı herkes, taslağı öğretmen/admin okur; ekleyen ya da admin değiştirir.
+//                                   classIds: hedef sınıflar (boşsa herkes); öğretmen yalnızca kendi sınıflarını seçer.
 // users/{uid}/quizResults/{id}    : öğrenci kendi sonucunu ekler ve okur; sınıfının öğretmeni ve admin okur.
 //                                   Sonuçlar değiştirilemez, silinemez.
 service cloud.firestore {
@@ -185,6 +186,21 @@ service cloud.firestore {
       allow delete: if ownsOrAdmin();
     }
 
+    // Kelime listesinin sürümü: öğrenci uygulaması sürüm değişmediyse
+    // kelimeleri yeniden indirmez. Panel her kelime değişikliğinde artırır.
+    match /meta/content {
+      allow read: if signedIn();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['wordsVersion', 'updatedAt'])
+        && request.resource.data.wordsVersion is int
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isStaff()
+        && request.resource.data.keys().hasOnly(['wordsVersion', 'updatedAt'])
+        && request.resource.data.wordsVersion is int
+        && request.resource.data.wordsVersion > resource.data.get('wordsVersion', 0)
+        && request.resource.data.updatedAt == request.time;
+    }
+
     // ---------- Hazır quizler ----------
 
     function validQuiz(data) {
@@ -192,19 +208,41 @@ service cloud.firestore {
         && isText(data.get('description', ''), 0, 500)
         && data.wordIds is list && data.wordIds.size() >= 2 && data.wordIds.size() <= 100
         && data.get('level', '') in ['', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']
-        && data.published is bool;
+        && data.get('levels', []) is list
+        && data.get('levels', []).size() <= 6
+        && data.get('levels', []).hasOnly(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'])
+        && data.published is bool
+        && data.get('classIds', []) is list && data.get('classIds', []).size() <= 10;
+    }
+
+    // Quizin hedef sınıfları: admin istediğini seçer; öğretmen en fazla 5 sınıf ve
+    // yalnızca kendi sınıflarını (kurallarda döngü olmadığı için tek tek denetlenir).
+    function validTargets(data) {
+      let ids = data.get('classIds', []);
+      return isAdmin() || (
+        ids.size() <= 5
+        && (ids.size() < 1 || teachesClass(ids[0]))
+        && (ids.size() < 2 || teachesClass(ids[1]))
+        && (ids.size() < 3 || teachesClass(ids[2]))
+        && (ids.size() < 4 || teachesClass(ids[3]))
+        && (ids.size() < 5 || teachesClass(ids[4]))
+      );
     }
 
     match /quizzes/{quizId} {
       allow read: if signedIn() && (resource.data.published == true || isStaff());
       allow create: if isStaff()
-        && request.resource.data.keys().hasOnly(['title', 'description', 'wordIds', 'level', 'published', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['title', 'description', 'wordIds', 'level', 'levels', 'published', 'classIds', 'createdBy', 'createdAt'])
         && validQuiz(request.resource.data)
+        && validTargets(request.resource.data)
         && request.resource.data.createdBy == me()
         && request.resource.data.createdAt == request.time;
       allow update: if ownsOrAdmin()
-        && changedOnly(['title', 'description', 'wordIds', 'level', 'published'])
-        && validQuiz(request.resource.data);
+        && changedOnly(['title', 'description', 'wordIds', 'level', 'levels', 'published', 'classIds'])
+        && validQuiz(request.resource.data)
+        // Sınıflar değişmediyse yeniden denetlenmez (admin başka sınıf eklemiş olabilir).
+        && (request.resource.data.get('classIds', []) == resource.data.get('classIds', [])
+            || validTargets(request.resource.data));
       allow delete: if ownsOrAdmin();
     }
 

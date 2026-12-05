@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/sample_words.dart';
 import 'firebase_options.dart';
@@ -20,12 +22,37 @@ Future<void> main() async {
   runApp(LearnEnglishApp(services: await initServices()));
 }
 
+/// `--dart-define=USE_EMULATOR=true` ile yerel Firebase emülatörüne bağlanır.
+const useEmulator = bool.fromEnvironment('USE_EMULATOR');
+
+/// Emülatörde kullanılan sahte proje (demo- ön eki gerçek projeye dokunmaz).
+const _emulatorOptions = FirebaseOptions(
+  apiKey: 'demo-key',
+  appId: '1:000000000000:web:0000000000000000',
+  messagingSenderId: '000000000000',
+  projectId: 'demo-learn-english',
+);
+
 /// Firebase'i başlatır; yapılandırılmamışsa çevrimdışı moda geçer.
 Future<AppServices> initServices() async {
   try {
     await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
+      options: useEmulator
+          ? _emulatorOptions
+          : DefaultFirebaseOptions.currentPlatform,
     );
+    if (!useEmulator) {
+      // Veriler tarayıcıda saklanır; sayfa yenilenince yalnız değişenler
+      // sunucudan okunur (günlük okuma kotası için).
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        webPersistentTabManager: WebPersistentMultipleTabManager(),
+      );
+    }
+    if (useEmulator) {
+      await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
+      FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
+    }
   } catch (e) {
     debugPrint('Firebase başlatılamadı, çevrimdışı mod: $e');
     return const AppServices.offline();
@@ -113,6 +140,9 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
+/// Cihazda saklanan kelime listesinin sürümü (bkz. loadWordsCached).
+const _wordsVersionKey = 'wordsVersion';
+
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   List<Word>? _words;
@@ -143,9 +173,12 @@ class _HomeShellState extends State<HomeShell> {
       } catch (e) {
         debugPrint('Profil oluşturulamadı: $e');
       }
-      _profileSub = account
-          .watchProfile(user.uid)
-          .listen((p) => _classId = p?.classId, onError: (_) {});
+      _profileSub = account.watchProfile(user.uid).listen((p) {
+        // Sınıfa katılınca / ayrılınca görünen quizler de değişir.
+        if (mounted && p?.classId != _classId) {
+          setState(() => _classId = p?.classId);
+        }
+      }, onError: (_) {});
     }
 
     List<Word> words = sampleWords;
@@ -154,7 +187,12 @@ class _HomeShellState extends State<HomeShell> {
     final content = widget.services.content;
     if (content != null) {
       try {
-        final loaded = await content.loadWords();
+        final prefs = await SharedPreferences.getInstance();
+        final result = await content.loadWordsCached(
+          syncedVersion: prefs.getInt(_wordsVersionKey),
+        );
+        await prefs.setInt(_wordsVersionKey, result.version);
+        final loaded = result.words;
         // Sunucuda 2'den az kelime varsa (henüz eklenmediyse) örnek liste kullanılır.
         if (loaded.length >= 2) words = loaded;
         quizzes = await content.loadPublishedQuizzes();
@@ -216,7 +254,11 @@ class _HomeShellState extends State<HomeShell> {
       FlashcardsScreen(words: words),
       QuizHubScreen(
         words: words,
-        quizzes: _quizzes,
+        // Sınıf seçilmemiş quizler herkese, diğerleri yalnızca o sınıflara.
+        quizzes: [
+          for (final q in _quizzes)
+            if (q.visibleTo(_classId)) q,
+        ],
         onFinished: _onQuizFinished,
       ),
       if (showProfile)

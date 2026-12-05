@@ -1,11 +1,11 @@
 {
-    "name": "learn_english",
-    "short_name": "learn_english",
+    "name": "İngilizce Öğren",
+    "short_name": "İngilizce",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Ogrenciler icin Ingilizce ogrenme uygulamasi",
+    "background_color": "#3F51B5",
+    "theme_color": "#3F51B5",
+    "description": "Öğrenciler için İngilizce kelime kartları ve quizler",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

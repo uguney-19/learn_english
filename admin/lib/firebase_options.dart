@@ -1,18 +1,23 @@
-// YER TUTUCU DOSYA
-//
-// Bu dosya, admin/ klasöründe `flutterfire configure --platforms=web`
-// çalıştırıldığında gerçek Firebase ayarlarıyla otomatik olarak yeniden yazılır.
-// Ayrıntılar: ../README.md, "Admin paneli" bölümü.
-//
-// Panel o zamana kadar yalnızca yerel Firebase emülatörüyle çalışır:
-//   flutter run -d chrome --dart-define=USE_EMULATOR=true
+// Firebase projesi: learning-english-cb070 (web uygulaması).
+// Bu anahtarlar gizli değildir; veriyi koruyan firestore.rules kurallarıdır.
+// `flutterfire configure --platforms=web` bu dosyayı yeniden yazabilir.
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
-    throw UnsupportedError(
-      'Firebase henüz yapılandırılmadı: admin/ klasöründe `flutterfire configure` çalıştırın.',
-    );
+    if (kIsWeb) return web;
+    throw UnsupportedError('Yönetim paneli yalnızca web için yapılandırıldı.');
   }
+
+  static const FirebaseOptions web = FirebaseOptions(
+    apiKey: 'AIzaSyCxCF7eCK7r86wCMpfbQgqQ05kY_nX3ZDc',
+    appId: '1:95410073617:web:816fb5240bd4d1777581b0',
+    messagingSenderId: '95410073617',
+    projectId: 'learning-english-cb070',
+    authDomain: 'learning-english-cb070.firebaseapp.com',
+    storageBucket: 'learning-english-cb070.firebasestorage.app',
+    measurementId: 'G-G1NBWVGVTY',
+  );
 }

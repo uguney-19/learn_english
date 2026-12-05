@@ -17,6 +17,7 @@ class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirm = TextEditingController();
   bool _register = false;
   bool _busy = false;
   String? _error;
@@ -25,6 +26,7 @@ class _LoginPageState extends State<LoginPage> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _confirm.dispose();
     super.dispose();
   }
 
@@ -130,16 +132,45 @@ class _LoginPageState extends State<LoginPage> {
                         TextFormField(
                           controller: _password,
                           obscureText: true,
-                          autofillHints: const [AutofillHints.password],
+                          autofillHints: [
+                            _register
+                                ? AutofillHints.newPassword
+                                : AutofillHints.password,
+                          ],
+                          textInputAction: _register
+                              ? TextInputAction.next
+                              : TextInputAction.done,
                           decoration: const InputDecoration(
                             labelText: 'Şifre',
                             prefixIcon: Icon(Icons.lock_outline),
                           ),
-                          onFieldSubmitted: (_) => _submit(),
+                          onFieldSubmitted: (_) => _register
+                              ? FocusScope.of(context).nextFocus()
+                              : _submit(),
                           validator: (v) => (v ?? '').length < 6
                               ? 'Şifre en az 6 karakter olmalı.'
                               : null,
                         ),
+                        if (_register) ...[
+                          const SizedBox(height: 16),
+                          // Yeni hesapta şifre yanlış yazılmasın diye ikinci kez
+                          // istenir.
+                          TextFormField(
+                            controller: _confirm,
+                            obscureText: true,
+                            autofillHints: const [AutofillHints.newPassword],
+                            decoration: const InputDecoration(
+                              labelText: 'Şifre (tekrar)',
+                              prefixIcon: Icon(Icons.lock_reset_outlined),
+                            ),
+                            onFieldSubmitted: (_) => _submit(),
+                            validator: (v) => (v ?? '').isEmpty
+                                ? 'Şifreyi tekrar yaz.'
+                                : v != _password.text
+                                ? 'Şifreler aynı değil.'
+                                : null,
+                          ),
+                        ],
                         if (_error != null) ...[
                           const SizedBox(height: 16),
                           Text(
@@ -170,6 +201,8 @@ class _LoginPageState extends State<LoginPage> {
                               : () => setState(() {
                                   _register = !_register;
                                   _error = null;
+                                  _confirm.clear();
+                                  _formKey.currentState?.reset();
                                 }),
                           child: Text(
                             _register

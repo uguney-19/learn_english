@@ -37,6 +37,10 @@ ve uygulama bu durumda giriş istemeden, örnek kelimelerle **çevrimdışı mod
 
 ### 2. Kendi bilgisayarınızda (depo klasöründe)
 
+Proje `learning-english-cb070` olarak bağlandı: web ayarları `lib/firebase_options.dart` ve
+`admin/lib/firebase_options.dart` içinde, varsayılan proje `.firebaserc` içinde. Web ve Windows
+hazır; Android ve iOS için aşağıdaki `flutterfire configure` komutunu çalıştırmanız yeterli.
+
 ```bash
 npm install -g firebase-tools
 firebase login
@@ -96,7 +100,29 @@ flutter run -d chrome
 flutter build web          # çıktı: admin/build/web (ör. Firebase Hosting'e yüklenebilir)
 ```
 
-### CSV biçimi
+### Otomatik yayın (GitHub Actions)
+
+`.github/workflows/deploy.yml`, `main` ya da `claude/cloud-environment-setup-2szxll`
+dalına her gönderimde testleri çalıştırır, iki web uygulamasını derler ve şunları yükler:
+öğrenci uygulaması → **https://learning-english-cb070-app.web.app**,
+yönetim paneli → **https://learning-english-cb070.web.app**, `firestore.rules`, `firestore.indexes.json`.
+
+Bir kez yapılacak kurulum (yalnızca tarayıcı):
+
+1. Firebase konsolu → ⚙️ Proje ayarları → **Hizmet hesapları** → **Yeni özel anahtar oluştur**.
+   Bir JSON dosyası iner. Bu dosya gizlidir: kimseyle paylaşmayın, depoya eklemeyin.
+2. Aynı sayfada hizmet hesabının e-postasını (`firebase-adminsdk-…@…iam.gserviceaccount.com`)
+   not edin. Google Cloud konsolu → **IAM ve Yönetici → IAM** → bu hesabın satırında kalem
+   simgesi → **Başka rol ekle** ile iki rol ekleyin → Kaydet:
+   **Firebase Yöneticisi** (Firebase Admin) ve **Hizmet Kullanımı Tüketicisi** (Service Usage Consumer).
+3. GitHub'da depo → **Settings → Secrets and variables → Actions → New repository secret**:
+   ad `FIREBASE_SERVICE_ACCOUNT`, değer olarak JSON dosyasının tüm içeriği.
+4. Depo → **Actions → Yayınla** → son çalıştırmada **Re-run jobs**
+   (ya da dala yeni bir değişiklik gönderin).
+
+Sır eklenmemişse iş akışı testleri ve derlemeyi yapar, yüklemeyi atlar.
+
+
 
 İlk satır başlıktır; ayırıcı `;` ya da `,` olabilir (Excel'in Türkçe CSV'si de olur).
 `english` ve `turkish` zorunludur, diğerleri isteğe bağlıdır. Seviye A1–C2 olmalıdır.

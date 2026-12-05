@@ -31,6 +31,13 @@ class AdminShell extends StatefulWidget {
 class _AdminShellState extends State<AdminShell> {
   int _index = 0;
 
+  /// Açılmış sayfalar canlı tutulur: geri dönünce veriler Firestore'dan
+  /// baştan okunmaz (ücretsiz plandaki günlük okuma kotası çabuk dolar).
+  final _opened = <int>{0};
+
+  /// Geniş/dar düzen arasında geçince de sayfalar yeniden kurulmasın.
+  final _stackKey = GlobalKey();
+
   late final List<_Destination> _destinations = [
     _Destination(
       'Genel Bakış',
@@ -71,15 +78,28 @@ class _AdminShellState extends State<AdminShell> {
       ),
   ];
 
-  void _select(int i) => setState(() => _index = i);
+  void _select(int i) => setState(() {
+    _index = i;
+    _opened.add(i);
+  });
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 1000;
     final session = widget.session;
-    final page = KeyedSubtree(
-      key: ValueKey(_index),
-      child: _destinations[_index].builder(session),
+    final page = IndexedStack(
+      key: _stackKey,
+      index: _index,
+      sizing: StackFit.expand,
+      children: [
+        for (var i = 0; i < _destinations.length; i++)
+          _opened.contains(i)
+              ? KeyedSubtree(
+                  key: ValueKey(i),
+                  child: _destinations[i].builder(session),
+                )
+              : const SizedBox.shrink(),
+      ],
     );
 
     final account = _AccountBox(session: session);

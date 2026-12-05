@@ -5,8 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:learn_core/learn_core.dart';
 import 'package:learn_english_admin/main.dart';
 import 'package:learn_english_admin/pages/dashboard_page.dart';
+import 'package:learn_english_admin/pages/quizzes_page.dart';
+import 'package:learn_english_admin/pages/words_page.dart';
 import 'package:learn_english_admin/session.dart';
 import 'package:learn_english_admin/theme.dart';
+import 'package:learn_english_admin/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<FakeFirebaseFirestore> _seed() async {
@@ -103,12 +106,76 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 }
 
 void main() {
+  test('kota dolunca anlaşılır hata mesajı', () {
+    expect(
+      firestoreErrorMessage(
+        FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'resource-exhausted',
+        ),
+      ),
+      contains('günlük kullanım kotası doldu'),
+    );
+  });
+
+  testWidgets('sayfa değiştirip geri dönünce sayfa yeniden kurulmaz', (
+    tester,
+  ) async {
+    final db = await _seed();
+    await _pump(
+      tester,
+      AdminApp(auth: _auth('admin1', 'admin@okul.com'), db: db),
+    );
+    await _tap(tester, _nav('Kelimeler'));
+    final state = tester.state(find.byType(WordsPage));
+    await _tap(tester, _nav('Quizler'));
+    expect(find.byType(WordsPage), findsNothing); // gizli
+    await _tap(tester, _nav('Kelimeler'));
+    expect(tester.state(find.byType(WordsPage)), same(state));
+  });
+
   testWidgets('giriş yapılmamışsa giriş sayfası', (tester) async {
     await _pump(
       tester,
       AdminApp(auth: MockFirebaseAuth(), db: FakeFirebaseFirestore()),
     );
     expect(find.text('Yönetim Paneli'), findsOneWidget);
+  });
+
+  testWidgets('öğretmen kaydında şifre iki kez istenir ve eşleşmeli', (
+    tester,
+  ) async {
+    final auth = MockFirebaseAuth();
+    await _pump(tester, AdminApp(auth: auth, db: FakeFirebaseFirestore()));
+    expect(find.text('Şifre (tekrar)'), findsNothing); // girişte yok
+
+    await _tap(tester, find.text('Öğretmen hesabın yok mu? Oluştur'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'E-posta'),
+      'yeni@okul.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Şifre'),
+      'sifre123',
+    );
+    await _tap(tester, find.text('Hesap oluştur').last);
+    expect(find.text('Şifreyi tekrar yaz.'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Şifre (tekrar)'),
+      'sifre124',
+    );
+    await _tap(tester, find.text('Hesap oluştur').last);
+    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
+    expect(auth.currentUser, isNull);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Şifre (tekrar)'),
+      'sifre123',
+    );
+    await _tap(tester, find.text('Hesap oluştur').last);
+    expect(find.text('Şifreler aynı değil.'), findsNothing);
+    expect(auth.currentUser?.email, 'yeni@okul.com');
   });
 
   testWidgets('öğrenci hesabı panele giremez; profil belgesi oluşturulur', (
@@ -259,9 +326,17 @@ void main() {
     expect(find.text('En az 2, en fazla 100 kelime seç.'), findsOneWidget);
 
     await _tap(tester, find.text('dog – köpek'));
+    // Birden çok seviye seçilebilir; sıra seçim sırasından bağımsızdır.
+    await _tap(tester, find.widgetWithText(FilterChip, 'C1'));
+    await _tap(tester, find.widgetWithText(FilterChip, 'A1'));
+    // Yalnızca öğretmenin kendi sınıfı seçilebilir.
+    expect(find.widgetWithText(FilterChip, '5-A'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilterChip, '5-A'));
     await _tap(tester, find.text('Kaydet'));
     expect(find.text('Kuşlar ve köpekler'), findsOneWidget);
     expect(find.text('Taslak'), findsOneWidget);
+    expect(find.text('5-A'), findsOneWidget); // yeni quizin kartında
+    expect(find.text('Tüm öğrenciler'), findsOneWidget); // eski quiz
 
     final saved =
         (await db
@@ -274,6 +349,198 @@ void main() {
     expect(saved['wordIds'], ['w2', 'w1']); // kelime listesi sırası: bird, dog
     expect(saved['published'], false);
     expect(saved['createdBy'], 't1');
+    expect(saved['classIds'], ['C1']);
+    expect(saved['levels'], ['A1', 'C1']);
+    expect(saved['level'], 'A1');
+    expect(find.text('A1, C1'), findsOneWidget); // kartta
+  });
+
+  testWidgets('quiz penceresinde kategoriye göre süzüp hepsini seçer', (
+    tester,
+  ) async {
+    final db = await _seed();
+    for (final (id, en, tr) in [
+      ('f1', 'apple', 'elma'),
+      ('f2', 'bread', 'ekmek'),
+    ]) {
+      await db.doc('words/$id').set({
+        'english': en,
+        'turkish': tr,
+        'level': 'A1',
+        'category': 'Yiyecek',
+        'createdBy': 't1',
+      });
+    }
+    await _pump(
+      tester,
+      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
+    );
+    await _tap(tester, _nav('Quizler'));
+    await _tap(tester, find.text('Quiz oluştur'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Başlık *'),
+      'Yiyecekler',
+    );
+    expect(find.text('Görünen 5 kelimeyi seç'), findsOneWidget);
+
+    await _tap(tester, find.byType(DropdownMenu<String>).last); // Kategori
+    await _tap(tester, find.text('Yiyecek (2)').last);
+    expect(find.text('apple – elma'), findsOneWidget);
+    expect(find.text('cat – kedi'), findsNothing);
+
+    // Seviye süzgeci çoklu: A1 seçili, sonra A2 eklenir.
+    await _tap(tester, find.text('Seviye: Tümü'));
+    await _tap(tester, find.text('A2 (1)'));
+    expect(find.text('apple – elma'), findsNothing); // Yiyecek + A2: yok
+    await _tap(tester, find.text('A1 (4)'));
+    expect(find.text('Seviye: A1, A2'), findsOneWidget);
+    await tester.tap(find.text('Quiz oluştur').last); // menüyü kapat
+    await tester.pumpAndSettle();
+    expect(find.text('apple – elma'), findsOneWidget);
+
+    await _tap(tester, find.text('Görünen 2 kelimeyi seç'));
+    expect(find.text('2 seçili'), findsOneWidget);
+    await _tap(tester, find.text('Kaydet'));
+
+    final saved =
+        (await db
+                .collection('quizzes')
+                .where('title', isEqualTo: 'Yiyecekler')
+                .get())
+            .docs
+            .single
+            .data();
+    expect(saved['wordIds'], ['f1', 'f2']);
+  });
+
+  testWidgets('quiz penceresinde istenen sayıda rastgele kelime seçer', (
+    tester,
+  ) async {
+    final db = await _seed();
+    for (var i = 0; i < 4; i++) {
+      await db.doc('words/x$i').set({
+        'english': 'word$i',
+        'turkish': 'kelime$i',
+        'level': 'B1',
+        'category': 'Fiiller',
+        'createdBy': 't1',
+      });
+    }
+    await _pump(
+      tester,
+      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
+    );
+    await _tap(tester, _nav('Quizler'));
+    await _tap(tester, find.text('Quiz oluştur'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Başlık *'),
+      'Rastgele fiiller',
+    );
+    // Yalnızca B1 (4 kelime) listelensin.
+    await _tap(tester, find.text('Seviye: Tümü'));
+    await _tap(tester, find.text('B1 (4)'));
+    await tester.tap(find.text('Quiz oluştur').last); // menüyü kapat
+    await tester.pumpAndSettle();
+
+    final count = find.byKey(const ValueKey('random-count'));
+    await tester.enterText(count, '3');
+    await _tap(tester, find.text('Rastgele seç'));
+    expect(find.text('3 seçili'), findsOneWidget);
+    expect(find.text('3 kelime rastgele seçildi.'), findsOneWidget);
+
+    // Seçilmemiş yalnızca 1 kelime kaldı: hepsi alınır, yinelenen olmaz.
+    await _tap(tester, find.text('Rastgele seç'));
+    expect(find.text('4 seçili'), findsOneWidget);
+    expect(
+      find.text('Listede seçilmemiş 1 kelime vardı; hepsi seçildi.'),
+      findsOneWidget,
+    );
+
+    // Seçimi temizle, 2 rastgele kelimeyle kaydet.
+    await _tap(tester, find.byTooltip('Seçimi temizle'));
+    expect(find.text('0 seçili'), findsOneWidget);
+    await tester.enterText(count, '2');
+    await _tap(tester, find.text('Rastgele seç'));
+    await _tap(tester, find.text('Kaydet'));
+
+    final saved =
+        (await db
+                .collection('quizzes')
+                .where('title', isEqualTo: 'Rastgele fiiller')
+                .get())
+            .docs
+            .single
+            .data();
+    final ids = (saved['wordIds'] as List).cast<String>();
+    expect(ids, hasLength(2));
+    expect(ids.every((id) => id.startsWith('x')), isTrue); // yalnız B1
+  });
+
+  testWidgets('telefonda quiz penceresi tam ekran açılır ve taşmaz', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final words = [
+      for (var i = 0; i < 30; i++)
+        Word(
+          id: 'w$i',
+          english: 'word$i',
+          turkish: 'kelime$i',
+          level: i.isEven ? 'A1' : 'B1',
+          category: 'Kategori ${i % 3}',
+        ),
+    ];
+    QuizDef? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await showDialog<QuizDef>(
+              context: context,
+              builder: (_) => QuizDialog(
+                words: words,
+                classes: const [
+                  ClassRoom(id: 'C1', name: '5-A', teacherId: 't1'),
+                  ClassRoom(id: 'C2', name: '6-B', teacherId: 't1'),
+                ],
+                maxClasses: 5,
+              ),
+            ),
+            child: const Text('aç'),
+          ),
+        ),
+      ),
+    );
+    await _tap(tester, find.text('aç'));
+    expect(find.byType(Scaffold), findsOneWidget); // tam ekran pencere
+    expect(tester.takeException(), isNull);
+
+    // Başlık boşken kaydetmez.
+    await _tap(tester, find.text('Görünen 30 kelimeyi seç'));
+    await _tap(tester, find.text('Kaydet'));
+    expect(find.text('Başlık zorunlu.'), findsOneWidget);
+    expect(result, isNull);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Başlık *'),
+      'Telefon quizi',
+    );
+    // Listenin sonuna kaydır: başlık alanı ekrandan çıksa da kaydeder.
+    await tester.scrollUntilVisible(
+      find.text('word29 – kelime29'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('word29 – kelime29'));
+    await tester.pump();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(result?.title, 'Telefon quizi');
+    expect(result?.wordIds, hasLength(29));
+    expect(result?.wordIds, isNot(contains('w29')));
   });
 
   testWidgets('sınıf açar ve katılma kodunu gösterir', (tester) async {

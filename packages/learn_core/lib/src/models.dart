@@ -11,6 +11,7 @@ abstract final class Paths {
   static const words = 'words';
   static const quizzes = 'quizzes';
   static const quizResults = 'quizResults';
+  static const meta = 'meta';
 }
 
 DateTime? readDate(Object? value) => switch (value) {
@@ -125,8 +126,9 @@ class QuizDef {
     required this.title,
     this.description = '',
     required this.wordIds,
-    this.level = '',
+    this.levels = const [],
     this.published = false,
+    this.classIds = const [],
     this.createdBy,
     this.createdAt,
   });
@@ -137,8 +139,9 @@ class QuizDef {
         title: _str(data['title']),
         description: _str(data['description']),
         wordIds: _strList(data['wordIds']),
-        level: _str(data['level']),
+        levels: _readLevels(data),
         published: data['published'] == true,
+        classIds: _strList(data['classIds']),
         createdBy: _optStr(data['createdBy']),
         createdAt: readDate(data['createdAt']),
       );
@@ -147,17 +150,60 @@ class QuizDef {
   final String title;
   final String description;
   final List<String> wordIds;
-  final String level;
+
+  /// Quizin seviyeleri (ör. A1, A2, C1), [kLevels] sırasıyla. Boş olabilir.
+  final List<String> levels;
   final bool published;
+
+  /// Seviyeleri [kLevels] sırasına dizer, geçersiz ve yinelenenleri atar.
+  static List<String> sortLevels(Iterable<String> levels) {
+    final set = levels.map((l) => l.trim().toUpperCase()).toSet();
+    return [
+      for (final l in kLevels)
+        if (set.contains(l)) l,
+    ];
+  }
+
+  /// Eski belgelerde tek `level` alanı vardı; yenilerde `levels` listesi.
+  static List<String> _readLevels(Map<String, dynamic> data) {
+    final list = sortLevels(_strList(data['levels']));
+    if (list.isNotEmpty) return list;
+    return sortLevels([_str(data['level'])]);
+  }
+
+  /// Ekranda gösterim: "A1, A2, C1" (seviye yoksa boş).
+  String get levelLabel => levels.join(', ');
+
+  /// Quizi görecek sınıflar. Boşsa tüm öğrenciler görür.
+  final List<String> classIds;
   final String? createdBy;
   final DateTime? createdAt;
+
+  /// [classId] sınıfındaki (ya da sınıfsız, `null`) öğrenci bu quizi görür mü?
+  bool visibleTo(String? classId) =>
+      classIds.isEmpty || (classId != null && classIds.contains(classId));
+
+  QuizDef copyWith({List<String>? wordIds, bool? published}) => QuizDef(
+    id: id,
+    title: title,
+    description: description,
+    wordIds: wordIds ?? this.wordIds,
+    levels: levels,
+    published: published ?? this.published,
+    classIds: classIds,
+    createdBy: createdBy,
+    createdAt: createdAt,
+  );
 
   Map<String, dynamic> toMap() => {
     'title': title,
     'description': description,
     'wordIds': wordIds,
-    'level': level,
+    'levels': levels,
+    // Eski sürümler için tek seviye alanı da yazılır (ilk seviye).
+    'level': levels.isEmpty ? '' : levels.first,
     'published': published,
+    'classIds': classIds,
   };
 }
 
