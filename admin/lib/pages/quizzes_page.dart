@@ -394,7 +394,11 @@ class _QuizDialogState extends State<QuizDialog> {
   }
 
   void _save() {
-    final valid = _form.currentState!.validate();
+    // Telefonda başlık alanı yukarıda kaydırılıp kapanmış olabilir; doğrulama
+    // ona ulaşamazsa yine de boş başlığı yakala.
+    final valid =
+        (_form.currentState?.validate() ?? true) &&
+        _title.text.trim().isNotEmpty;
     if (_selected.length < 2 || _selected.length > 100) {
       setState(() => _error = 'En az 2, en fazla 100 kelime seç.');
       return;
@@ -405,7 +409,12 @@ class _QuizDialogState extends State<QuizDialog> {
       );
       return;
     }
-    if (!valid) return;
+    if (!valid) {
+      if (_title.text.trim().isEmpty) {
+        setState(() => _error = 'Başlık zorunlu.');
+      }
+      return;
+    }
     // Sınıfları listedeki sırayla yaz; burada görünmeyen (ör. admin'in eklediği)
     // sınıfları koru.
     final known = widget.classes.map((c) => c.id).toList();
@@ -571,13 +580,55 @@ class _QuizDialogState extends State<QuizDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // Telefonda pencere tam ekran açılır; denetimler alt satırlara sarılır.
+    final narrow = MediaQuery.sizeOf(context).width < 720;
     final visible = _visible;
-    final allVisibleSelected =
-        visible.isNotEmpty && visible.every((w) => _selected.contains(w.id));
-    final text = Theme.of(context).textTheme;
+    final header = _header(context, visible, narrow: narrow);
+    final title = Text(widget.quiz == null ? 'Quiz oluştur' : 'Quizi düzenle');
+
+    if (narrow) {
+      return Dialog.fullscreen(
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: 'Vazgeç',
+              onPressed: () => Navigator.pop(context),
+            ),
+            title: title,
+            actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilledButton(
+                  onPressed: _save,
+                  child: const Text('Kaydet'),
+                ),
+              ),
+            ],
+          ),
+          body: Form(
+            key: _form,
+            // Üst kısım ve kelime listesi birlikte kayar.
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  sliver: SliverToBoxAdapter(child: header),
+                ),
+                SliverList.builder(
+                  itemCount: visible.length,
+                  itemBuilder: (context, i) => _wordTile(visible[i]),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return AlertDialog(
-      title: Text(widget.quiz == null ? 'Quiz oluştur' : 'Quizi düzenle'),
+      title: title,
       content: SizedBox(
         width: 760,
         height: 640,
@@ -586,201 +637,12 @@ class _QuizDialogState extends State<QuizDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                controller: _title,
-                autofocus: widget.quiz == null,
-                maxLength: 100,
-                decoration: const InputDecoration(
-                  labelText: 'Başlık *',
-                  hintText: 'ör. 5. Ünite Tekrar',
-                ),
-                validator: (v) =>
-                    (v ?? '').trim().isEmpty ? 'Zorunlu alan.' : null,
-              ),
-              TextFormField(
-                controller: _description,
-                maxLength: 500,
-                decoration: const InputDecoration(labelText: 'Açıklama'),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(right: 4),
-                          child: Text('Seviyeler', style: text.titleSmall),
-                        ),
-                        for (final l in kLevels)
-                          FilterChip(
-                            label: Text(l),
-                            visualDensity: VisualDensity.compact,
-                            // İşaret çıkınca çip genişler ve yanındakiler kayar.
-                            showCheckmark: false,
-                            selected: _levels.contains(l),
-                            onSelected: (on) => setState(
-                              () => on ? _levels.add(l) : _levels.remove(l),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text('Yayında'),
-                  Switch(
-                    value: _published,
-                    onChanged: (v) => setState(() => _published = v),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _audience(context),
-              const Divider(height: 24),
-              Row(
-                children: [
-                  Text('Kelimeler', style: text.titleSmall),
-                  const SizedBox(width: 8),
-                  Chip(
-                    label: Text('${_selected.length} seçili'),
-                    visualDensity: VisualDensity.compact,
-                    onDeleted: _selected.isEmpty
-                        ? null
-                        : () => setState(() {
-                            _selected.clear();
-                            _note = null;
-                          }),
-                    deleteButtonTooltipMessage: 'Seçimi temizle',
-                  ),
-                  const Spacer(),
-                  SizedBox(
-                    width: 64,
-                    child: TextField(
-                      key: const ValueKey('random-count'),
-                      controller: _randomCount,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(3),
-                      ],
-                      textAlign: TextAlign.center,
-                      decoration: const InputDecoration(labelText: 'Adet'),
-                      onSubmitted: (_) => _pickRandom(visible),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Tooltip(
-                    message:
-                        'Aşağıdaki listeden, seçili olmayanlar arasından '
-                        'rastgele kelime ekler',
-                    child: TextButton.icon(
-                      onPressed: visible.isEmpty
-                          ? null
-                          : () => _pickRandom(visible),
-                      icon: const Icon(Icons.shuffle, size: 18),
-                      label: const Text('Rastgele seç'),
-                    ),
-                  ),
-                  Flexible(
-                    child: TextButton(
-                      onPressed: visible.isEmpty
-                          ? null
-                          : () => setState(() {
-                              if (allVisibleSelected) {
-                                _selected.removeAll(visible.map((w) => w.id));
-                              } else {
-                                _selected.addAll(visible.map((w) => w.id));
-                              }
-                            }),
-                      child: Text(
-                        allVisibleSelected
-                            ? 'Görünenleri bırak'
-                            : 'Görünen ${visible.length} kelimeyi seç',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      decoration: const InputDecoration(
-                        labelText: 'Kelime ara',
-                        prefixIcon: Icon(Icons.search),
-                      ),
-                      onChanged: (v) => setState(() => _query = v),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  _levelFilter(),
-                  const SizedBox(width: 12),
-                  DropdownMenu<String>(
-                    width: 220,
-                    enabled: _categories.isNotEmpty,
-                    initialSelection: _filterCategory,
-                    label: const Text('Kategori'),
-                    onSelected: (v) =>
-                        setState(() => _filterCategory = v ?? ''),
-                    dropdownMenuEntries: [
-                      const DropdownMenuEntry(value: '', label: 'Tümü'),
-                      for (final c in _categories)
-                        DropdownMenuEntry(
-                          value: c,
-                          label:
-                              '$c (${widget.words.where((w) => w.category == c).length})',
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-              if (_note != null && _error == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _note!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
+              header,
               const SizedBox(height: 8),
               Expanded(
                 child: ListView.builder(
                   itemCount: visible.length,
-                  itemBuilder: (context, i) {
-                    final w = visible[i];
-                    return CheckboxListTile(
-                      dense: true,
-                      value: _selected.contains(w.id),
-                      onChanged: (on) => setState(() {
-                        on! ? _selected.add(w.id) : _selected.remove(w.id);
-                        _error = null;
-                      }),
-                      title: Text('${w.english} – ${w.turkish}'),
-                      subtitle: w.level.isEmpty && w.category.isEmpty
-                          ? null
-                          : Text(
-                              [
-                                w.level,
-                                w.category,
-                              ].where((s) => s.isNotEmpty).join(' · '),
-                            ),
-                    );
-                  },
+                  itemBuilder: (context, i) => _wordTile(visible[i]),
                 ),
               ),
             ],
@@ -796,4 +658,232 @@ class _QuizDialogState extends State<QuizDialog> {
       ],
     );
   }
+
+  /// Kelime listesinin üstündeki her şey: bilgiler, seviyeler, sınıflar,
+  /// seçim düğmeleri ve süzgeçler.
+  Widget _header(
+    BuildContext context,
+    List<Word> visible, {
+    required bool narrow,
+  }) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final allVisibleSelected =
+        visible.isNotEmpty && visible.every((w) => _selected.contains(w.id));
+
+    final levelChips = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Text('Seviyeler', style: text.titleSmall),
+        ),
+        for (final l in kLevels)
+          FilterChip(
+            label: Text(l),
+            visualDensity: VisualDensity.compact,
+            // İşaret çıkınca çip genişler ve yanındakiler kayar.
+            showCheckmark: false,
+            selected: _levels.contains(l),
+            onSelected: (on) =>
+                setState(() => on ? _levels.add(l) : _levels.remove(l)),
+          ),
+      ],
+    );
+    final published = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text('Yayında'),
+        Switch(
+          value: _published,
+          onChanged: (v) => setState(() => _published = v),
+        ),
+      ],
+    );
+
+    final selectedChip = Chip(
+      label: Text('${_selected.length} seçili'),
+      visualDensity: VisualDensity.compact,
+      onDeleted: _selected.isEmpty
+          ? null
+          : () => setState(() {
+              _selected.clear();
+              _note = null;
+            }),
+      deleteButtonTooltipMessage: 'Seçimi temizle',
+    );
+    final countField = SizedBox(
+      width: 64,
+      child: TextField(
+        key: const ValueKey('random-count'),
+        controller: _randomCount,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(3),
+        ],
+        textAlign: TextAlign.center,
+        decoration: const InputDecoration(labelText: 'Adet'),
+        onSubmitted: (_) => _pickRandom(visible),
+      ),
+    );
+    final randomButton = Tooltip(
+      message:
+          'Aşağıdaki listeden, seçili olmayanlar arasından '
+          'rastgele kelime ekler',
+      child: TextButton.icon(
+        onPressed: visible.isEmpty ? null : () => _pickRandom(visible),
+        icon: const Icon(Icons.shuffle, size: 18),
+        label: const Text('Rastgele seç'),
+      ),
+    );
+    final allButton = TextButton(
+      onPressed: visible.isEmpty
+          ? null
+          : () => setState(() {
+              if (allVisibleSelected) {
+                _selected.removeAll(visible.map((w) => w.id));
+              } else {
+                _selected.addAll(visible.map((w) => w.id));
+              }
+            }),
+      child: Text(
+        allVisibleSelected
+            ? 'Görünenleri bırak'
+            : 'Görünen ${visible.length} kelimeyi seç',
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+    final search = TextField(
+      decoration: const InputDecoration(
+        labelText: 'Kelime ara',
+        prefixIcon: Icon(Icons.search),
+      ),
+      onChanged: (v) => setState(() => _query = v),
+    );
+    final category = DropdownMenu<String>(
+      width: 220,
+      enabled: _categories.isNotEmpty,
+      initialSelection: _filterCategory,
+      label: const Text('Kategori'),
+      onSelected: (v) => setState(() => _filterCategory = v ?? ''),
+      dropdownMenuEntries: [
+        const DropdownMenuEntry(value: '', label: 'Tümü'),
+        for (final c in _categories)
+          DropdownMenuEntry(
+            value: c,
+            label: '$c (${widget.words.where((w) => w.category == c).length})',
+          ),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextFormField(
+          controller: _title,
+          autofocus: widget.quiz == null && !narrow,
+          maxLength: 100,
+          decoration: const InputDecoration(
+            labelText: 'Başlık *',
+            hintText: 'ör. 5. Ünite Tekrar',
+          ),
+          validator: (v) => (v ?? '').trim().isEmpty ? 'Zorunlu alan.' : null,
+        ),
+        TextFormField(
+          controller: _description,
+          maxLength: 500,
+          decoration: const InputDecoration(labelText: 'Açıklama'),
+        ),
+        if (narrow) ...[
+          levelChips,
+          Align(alignment: Alignment.centerLeft, child: published),
+        ] else
+          Row(
+            children: [
+              Expanded(child: levelChips),
+              const SizedBox(width: 12),
+              published,
+            ],
+          ),
+        const SizedBox(height: 12),
+        _audience(context),
+        const Divider(height: 24),
+        if (narrow)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Kelimeler', style: text.titleSmall),
+              selectedChip,
+              countField,
+              randomButton,
+              allButton,
+            ],
+          )
+        else
+          Row(
+            children: [
+              Text('Kelimeler', style: text.titleSmall),
+              const SizedBox(width: 8),
+              selectedChip,
+              const Spacer(),
+              countField,
+              const SizedBox(width: 4),
+              randomButton,
+              Flexible(child: allButton),
+            ],
+          ),
+        const SizedBox(height: 8),
+        if (narrow) ...[
+          search,
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [_levelFilter(), category],
+          ),
+        ] else
+          Row(
+            children: [
+              Expanded(child: search),
+              const SizedBox(width: 12),
+              _levelFilter(),
+              const SizedBox(width: 12),
+              category,
+            ],
+          ),
+        if (_note != null && _error == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              _note!,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(_error!, style: TextStyle(color: scheme.error)),
+          ),
+      ],
+    );
+  }
+
+  Widget _wordTile(Word w) => CheckboxListTile(
+    dense: true,
+    value: _selected.contains(w.id),
+    onChanged: (on) => setState(() {
+      on! ? _selected.add(w.id) : _selected.remove(w.id);
+      _error = null;
+    }),
+    title: Text('${w.english} – ${w.turkish}'),
+    subtitle: w.level.isEmpty && w.category.isEmpty
+        ? null
+        : Text([w.level, w.category].where((s) => s.isNotEmpty).join(' · ')),
+  );
 }

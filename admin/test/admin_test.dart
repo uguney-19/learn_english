@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:learn_core/learn_core.dart';
 import 'package:learn_english_admin/main.dart';
 import 'package:learn_english_admin/pages/dashboard_page.dart';
+import 'package:learn_english_admin/pages/quizzes_page.dart';
 import 'package:learn_english_admin/session.dart';
 import 'package:learn_english_admin/theme.dart';
 import 'package:material_ui/material_ui.dart';
@@ -407,6 +408,73 @@ void main() {
     final ids = (saved['wordIds'] as List).cast<String>();
     expect(ids, hasLength(2));
     expect(ids.every((id) => id.startsWith('x')), isTrue); // yalnız B1
+  });
+
+  testWidgets('telefonda quiz penceresi tam ekran açılır ve taşmaz', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final words = [
+      for (var i = 0; i < 30; i++)
+        Word(
+          id: 'w$i',
+          english: 'word$i',
+          turkish: 'kelime$i',
+          level: i.isEven ? 'A1' : 'B1',
+          category: 'Kategori ${i % 3}',
+        ),
+    ];
+    QuizDef? result;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () async => result = await showDialog<QuizDef>(
+              context: context,
+              builder: (_) => QuizDialog(
+                words: words,
+                classes: const [
+                  ClassRoom(id: 'C1', name: '5-A', teacherId: 't1'),
+                  ClassRoom(id: 'C2', name: '6-B', teacherId: 't1'),
+                ],
+                maxClasses: 5,
+              ),
+            ),
+            child: const Text('aç'),
+          ),
+        ),
+      ),
+    );
+    await _tap(tester, find.text('aç'));
+    expect(find.byType(Scaffold), findsOneWidget); // tam ekran pencere
+    expect(tester.takeException(), isNull);
+
+    // Başlık boşken kaydetmez.
+    await _tap(tester, find.text('Rastgele seç'));
+    await _tap(tester, find.text('Kaydet'));
+    expect(find.text('Başlık zorunlu.'), findsOneWidget);
+    expect(result, isNull);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Başlık *'),
+      'Telefon quizi',
+    );
+    // Listenin sonuna kaydır: başlık alanı ekrandan çıksa da kaydeder.
+    await tester.scrollUntilVisible(
+      find.text('word29 – kelime29'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('word29 – kelime29'));
+    await tester.pump();
+    await tester.tap(find.text('Kaydet'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(result?.title, 'Telefon quizi');
+    expect(result?.wordIds, hasLength(11));
+    expect(result?.wordIds, contains('w29'));
   });
 
   testWidgets('sınıf açar ve katılma kodunu gösterir', (tester) async {
