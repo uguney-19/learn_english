@@ -346,6 +346,69 @@ void main() {
     expect(saved['wordIds'], ['f1', 'f2']);
   });
 
+  testWidgets('quiz penceresinde istenen sayıda rastgele kelime seçer', (
+    tester,
+  ) async {
+    final db = await _seed();
+    for (var i = 0; i < 4; i++) {
+      await db.doc('words/x$i').set({
+        'english': 'word$i',
+        'turkish': 'kelime$i',
+        'level': 'B1',
+        'category': 'Fiiller',
+        'createdBy': 't1',
+      });
+    }
+    await _pump(
+      tester,
+      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
+    );
+    await _tap(tester, _nav('Quizler'));
+    await _tap(tester, find.text('Quiz oluştur'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Başlık *'),
+      'Rastgele fiiller',
+    );
+    // Yalnızca B1 (4 kelime) listelensin.
+    await _tap(tester, find.text('Seviye: Tümü'));
+    await _tap(tester, find.text('B1 (4)'));
+    await tester.tap(find.text('Quiz oluştur').last); // menüyü kapat
+    await tester.pumpAndSettle();
+
+    final count = find.byKey(const ValueKey('random-count'));
+    await tester.enterText(count, '3');
+    await _tap(tester, find.text('Rastgele seç'));
+    expect(find.text('3 seçili'), findsOneWidget);
+    expect(find.text('3 kelime rastgele seçildi.'), findsOneWidget);
+
+    // Seçilmemiş yalnızca 1 kelime kaldı: hepsi alınır, yinelenen olmaz.
+    await _tap(tester, find.text('Rastgele seç'));
+    expect(find.text('4 seçili'), findsOneWidget);
+    expect(
+      find.text('Listede seçilmemiş 1 kelime vardı; hepsi seçildi.'),
+      findsOneWidget,
+    );
+
+    // Seçimi temizle, 2 rastgele kelimeyle kaydet.
+    await _tap(tester, find.byTooltip('Seçimi temizle'));
+    expect(find.text('0 seçili'), findsOneWidget);
+    await tester.enterText(count, '2');
+    await _tap(tester, find.text('Rastgele seç'));
+    await _tap(tester, find.text('Kaydet'));
+
+    final saved =
+        (await db
+                .collection('quizzes')
+                .where('title', isEqualTo: 'Rastgele fiiller')
+                .get())
+            .docs
+            .single
+            .data();
+    final ids = (saved['wordIds'] as List).cast<String>();
+    expect(ids, hasLength(2));
+    expect(ids.every((id) => id.startsWith('x')), isTrue); // yalnız B1
+  });
+
   testWidgets('sınıf açar ve katılma kodunu gösterir', (tester) async {
     final db = await _seed();
     await _pump(
