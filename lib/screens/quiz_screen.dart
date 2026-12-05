@@ -5,10 +5,18 @@ import '../quiz/quiz.dart';
 
 /// Çoktan seçmeli kelime quiz'i: İngilizce kelimenin Türkçe anlamını seç.
 class QuizScreen extends StatefulWidget {
-  const QuizScreen({super.key, required this.words, this.questionCount = 10});
+  const QuizScreen({
+    super.key,
+    required this.words,
+    this.questionCount = 10,
+    this.onFinished,
+  });
 
   final List<Word> words;
   final int questionCount;
+
+  /// Quiz bittiğinde puan ve soru sayısıyla çağrılır (ör. sonucu kaydetmek için).
+  final void Function(int score, int total)? onFinished;
 
   @override
   State<QuizScreen> createState() => _QuizScreenState();
@@ -28,10 +36,13 @@ class _QuizScreenState extends State<QuizScreen> {
     _selected = null;
   });
 
-  void _next() => setState(() {
-    _quiz.answer(_selected!);
-    _selected = null;
-  });
+  void _next() {
+    setState(() {
+      _quiz.answer(_selected!);
+      _selected = null;
+    });
+    if (_quiz.isFinished) widget.onFinished?.call(_quiz.score, _quiz.length);
+  }
 
   @override
   Widget build(BuildContext context) {

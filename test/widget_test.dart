@@ -20,6 +20,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const LearnEnglishApp());
+    await tester.pumpAndSettle(); // kelimeler yüklenir
     expect(find.text('Kelime Kartları'), findsOneWidget);
 
     await tester.tap(find.text('Quiz').last);

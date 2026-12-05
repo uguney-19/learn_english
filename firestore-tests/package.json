@@ -1,0 +1,14 @@
+{
+  "name": "learn-english-firestore-tests",
+  "private": true,
+  "description": "Firestore güvenlik kurallarının emülatörde testi",
+  "type": "module",
+  "scripts": {
+    "test": "cd .. && firebase emulators:exec --only firestore --project demo-learn-english \"RULES_PATH=firestore.rules node --test firestore-tests/rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^15.38.1"
+  }
+}

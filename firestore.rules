@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// learn_english Firestore güvenlik kuralları
+//
+// words/{wordId}                 : giriş yapmış herkes okur, uygulamadan kimse yazamaz
+//                                  (kelimeleri öğretmen Firebase konsolundan ekler).
+// users/{uid}/quizResults/{id}   : öğrenci yalnızca kendi sonuçlarını okur ve yeni sonuç ekler;
+//                                  sonuçlar sonradan değiştirilemez ya da silinemez.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isValidQuizResult(data) {
+      return data.keys().hasOnly(['score', 'total', 'createdAt'])
+        && data.keys().hasAll(['score', 'total', 'createdAt'])
+        && data.total is int && data.total > 0 && data.total <= 100
+        && data.score is int && data.score >= 0 && data.score <= data.total
+        && data.createdAt == request.time;
+    }
+
+    match /words/{wordId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /users/{uid}/quizResults/{resultId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && isValidQuizResult(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Yukarıda izin verilmeyen her şey reddedilir.
+  }
+}
