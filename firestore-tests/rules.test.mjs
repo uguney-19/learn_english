@@ -8,7 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc, collection, collectionGroup,
-  getDocs, query, where, orderBy, serverTimestamp, Timestamp, writeBatch,
+  getDocs, query, where, orderBy, limit, serverTimestamp, Timestamp, writeBatch,
 } from 'firebase/firestore';
 
 // Kurallar dosyası: package.json'daki test betiği RULES_PATH'i ayarlar.
@@ -102,6 +102,8 @@ describe('quiz sonuçları', () => {
   test('puan toplamdan büyük olamaz', () => assertFails(addDoc(collection(as('s3'), 'users/s3/quizResults'), result({ score: 11 }))));
   test('negatif puan olamaz', () => assertFails(addDoc(collection(as('s3'), 'users/s3/quizResults'), result({ score: -1 }))));
   test('toplam 0 olamaz', () => assertFails(addDoc(collection(as('s3'), 'users/s3/quizResults'), result({ score: 0, total: 0 }))));
+  test('öğretmen öğrencinin sonuçlarını kendi sınıfıyla süzerek okur', () => assertSucceeds(getDocs(query(collection(as('t1'), 'users/s1/quizResults'), where('classId', '==', 'C1'), orderBy('createdAt', 'desc'), limit(50)))));
+  test('öğretmen öğrencinin sonuçlarını süzmeden okuyamaz', () => assertFails(getDocs(query(collection(as('t1'), 'users/s1/quizResults'), orderBy('createdAt', 'desc'), limit(50)))));
   test('ondalık puan olamaz', () => assertFails(addDoc(collection(as('s3'), 'users/s3/quizResults'), result({ score: 7.5 }))));
   test('tarih uydurulamaz', () => assertFails(addDoc(collection(as('s3'), 'users/s3/quizResults'), result({ createdAt: Timestamp.fromDate(new Date('2020-01-01')) }))));
   test('fazladan alan eklenemez', () => assertFails(addDoc(collection(as('s3'), 'users/s3/quizResults'), result({ admin: true }))));

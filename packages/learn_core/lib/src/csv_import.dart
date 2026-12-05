@@ -1,4 +1,26 @@
+import 'dart:convert';
+
 import 'models.dart';
+
+/// CSV dosyasının baytlarını metne çevirir. Önce UTF-8 denenir; olmazsa Türkçe
+/// Excel'in kullandığı Windows-1254 kodlaması varsayılır (ğ, ı, ş, İ bozulmasın diye).
+String decodeCsvBytes(List<int> bytes) {
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    return String.fromCharCodes(bytes.map((b) => _cp1254[b] ?? b));
+  }
+}
+
+/// Windows-1254'ün Latin-1'den farklı olan Türkçe harfleri.
+const _cp1254 = {
+  0xD0: 0x011E, // Ğ
+  0xF0: 0x011F, // ğ
+  0xDD: 0x0130, // İ
+  0xFD: 0x0131, // ı
+  0xDE: 0x015E, // Ş
+  0xFE: 0x015F, // ş
+};
 
 /// CSV'deki hatalı bir satır.
 class CsvRowError {

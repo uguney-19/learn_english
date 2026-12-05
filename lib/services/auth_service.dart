@@ -1,4 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:learn_core/learn_core.dart';
+
+export 'package:learn_core/learn_core.dart' show authErrorMessage;
 
 /// Giriş yapmış öğrenci.
 class AppUser {
@@ -71,20 +74,3 @@ class FirebaseAuthService implements AuthService {
     }
   }
 }
-
-/// Firebase hata kodunu öğrenciye gösterilecek Türkçe mesaja çevirir.
-String authErrorMessage(String code) => switch (code) {
-  'invalid-email' => 'E-posta adresi geçersiz.',
-  'invalid-credential' ||
-  'wrong-password' ||
-  'user-not-found' => 'E-posta veya şifre hatalı.',
-  'user-disabled' => 'Bu hesap devre dışı bırakılmış.',
-  'email-already-in-use' => 'Bu e-posta ile zaten bir hesap var.',
-  'weak-password' => 'Şifre en az 6 karakter olmalı.',
-  'too-many-requests' =>
-    'Çok fazla deneme yapıldı. Biraz sonra tekrar deneyin.',
-  'network-request-failed' => 'İnternet bağlantısı yok gibi görünüyor.',
-  'operation-not-allowed' =>
-    'E-posta ile giriş Firebase konsolunda etkin değil.',
-  _ => 'Bir hata oluştu ($code). Lütfen tekrar deneyin.',
-};

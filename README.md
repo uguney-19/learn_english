@@ -1,7 +1,8 @@
 # learn_english
 
 Öğrencilerin İngilizce öğrenmesi için Android, iOS ve Windows'ta çalışan bir Flutter uygulaması.
-Arka uç olarak Firebase (Authentication + Cloud Firestore) kullanılacak.
+Arka uç Firebase (Authentication + Cloud Firestore); öğretmen ve adminler için ayrı bir web
+yönetim paneli (`admin/`) vardır. Ortak modeller ve Firestore kodu `packages/learn_core` içindedir.
 
 ## Gereksinimler
 
@@ -40,35 +41,109 @@ ve uygulama bu durumda giriş istemeden, örnek kelimelerle **çevrimdışı mod
 npm install -g firebase-tools
 firebase login
 dart pub global activate flutterfire_cli
+
+# Öğrenci uygulaması
 flutterfire configure --project=<firebase-proje-kimliği> \
   --platforms=android,ios,windows,web
-firebase deploy --only firestore:rules --project=<firebase-proje-kimliği>
+
+# Yönetim paneli (yalnızca web)
+cd admin
+flutterfire configure --project=<firebase-proje-kimliği> --platforms=web
+cd ..
+
+# Güvenlik kuralları ve dizinler
+firebase deploy --only firestore --project=<firebase-proje-kimliği>
 ```
 
-- `flutterfire configure`, `lib/firebase_options.dart` yer tutucusunu gerçek ayarlarla
-  değiştirir ve Android/iOS yapılandırma dosyalarını ekler. Bu dosyalardaki anahtarlar
-  gizli değildir (istemci kimlikleridir); depoya gönderilebilir. Veriyi koruyan,
-  `firestore.rules` dosyasındaki güvenlik kurallarıdır.
-- `firebase deploy`, `firestore.rules` kurallarını projeye yükler.
+- `flutterfire configure`, `lib/firebase_options.dart` (ve `admin/lib/firebase_options.dart`)
+  yer tutucusunu gerçek ayarlarla değiştirir. Bu dosyalardaki anahtarlar gizli değildir
+  (istemci kimlikleridir); depoya gönderilebilir. Veriyi koruyan, `firestore.rules`
+  dosyasındaki güvenlik kurallarıdır.
+- `firebase deploy --only firestore`, `firestore.rules` kurallarını ve
+  `firestore.indexes.json` dizinlerini yükler. Dizinlerin hazır olması birkaç dakika sürebilir.
 
-Ardından değişiklikleri commit edip gönderin; uygulama açılışta giriş ekranını gösterir.
+### 3. İlk admini atama
+
+Roller `roles/{uid}` belgelerinde tutulur ve yalnızca bir admin değiştirebilir. İlk admini
+konsoldan elle atayın:
+
+1. Panelin giriş sayfasında **Oluştur** ile hesap açın (ya da öğrenci uygulamasından).
+2. Firebase konsolu → **Authentication → Users** listesinden hesabın **User UID**'sini kopyalayın.
+3. **Firestore → Start collection** → koleksiyon `roles`, belge kimliği = UID,
+   alan `role` (string) = `admin`.
+
+Bundan sonra diğer öğretmenleri panelin **Kullanıcılar** sayfasından atarsınız.
+
+## Yönetim paneli (`admin/`)
+
+Öğretmen ve adminlerin kullandığı web paneli:
+
+- **Genel Bakış**: öğrenci, kelime, quiz sayıları; son 14 günde çözülen quizler ve başarı
+  grafiği; en çok yanlış yapılan kelimeler; seviyelere göre kelimeler; son sonuçlar.
+  Öğretmen kendi sınıfını, admin tüm okulu ya da tek bir sınıfı görür.
+- **Kelimeler**: ekleme, düzenleme, silme; seviye/kategori süzgeci; CSV ile toplu içe aktarma.
+- **Quizler**: kelime seçerek hazır quiz; taslak ya da yayında. Öğrenciler yayındakileri görür.
+- **Sınıflar**: sınıf açma; öğrenciler 6 haneli kodla uygulamadaki Profil sekmesinden katılır.
+- **Öğrenciler**: öğrenci başına quiz sayısı, başarı, son sonuçlar ve yanlış kelimeler.
+- **Kullanıcılar** (yalnızca admin): öğrenci / öğretmen / admin rolleri.
+
+Öğretmen, kendi eklediği kelime ve quizleri düzenler; admin hepsini.
+
+```bash
+cd admin
+flutter pub get
+flutter run -d chrome
+flutter build web          # çıktı: admin/build/web (ör. Firebase Hosting'e yüklenebilir)
+```
+
+### CSV biçimi
+
+İlk satır başlıktır; ayırıcı `;` ya da `,` olabilir (Excel'in Türkçe CSV'si de olur).
+`english` ve `turkish` zorunludur, diğerleri isteğe bağlıdır. Seviye A1–C2 olmalıdır.
+
+```csv
+english;turkish;example;category;level
+apple;elma;I eat an apple.;Yiyecek;A1
+library;kütüphane;The library is quiet.;Okul;A2
+```
+
+Türkçe başlıklar da tanınır (`ingilizce;türkçe;örnek;kategori;seviye`). Zaten var olan
+kelimeler atlanır; hatalı satırlar satır numarasıyla gösterilir.
 
 ### Veri yapısı
 
-| Yol | İçerik | Kim erişir |
-|---|---|---|
-| `words/{id}` | `english`, `turkish`, `example` (metin) | Giriş yapan herkes okur; yalnızca konsoldan eklenir |
-| `users/{uid}/quizResults/{id}` | `score`, `total` (tam sayı), `createdAt` (sunucu zamanı) | Öğrenci yalnızca kendi sonuçlarını okur ve ekler; değiştirilemez, silinemez |
+| Yol | İçerik |
+|---|---|
+| `roles/{uid}` | `role`: `teacher` ya da `admin` (belge yoksa öğrenci) |
+| `users/{uid}` | `email`, `displayName`, `classId?`, `createdAt` |
+| `classes/{KOD}` | `name`, `teacherId`, `createdAt` — belge kimliği katılma kodudur |
+| `words/{id}` | `english`, `turkish`, `example`, `category`, `level`, `createdBy` |
+| `quizzes/{id}` | `title`, `description`, `wordIds`, `level`, `published`, `createdBy` |
+| `users/{uid}/quizResults/{id}` | `score`, `total`, `wrongWords`, `quizId?`, `quizTitle?`, `classId?`, `createdAt` |
 
-`words` koleksiyonunda 2'den az geçerli kelime varsa uygulama yerleşik örnek listeyi kullanır.
-Kelimeleri Firebase konsolunda **Firestore → words → Add document** ile ekleyebilirsiniz.
+Ayrıntılı erişim kuralları `firestore.rules` içindedir: öğrenci yalnızca kendi verisini,
+öğretmen yalnızca kendi sınıfının öğrencilerini ve sonuçlarını görür.
 
-### Güvenlik kuralı testleri
+## Emülatörle deneme (Firebase projesi olmadan)
 
-Kurallar, Firebase emülatöründe test edilir (Java 21 ve Node.js gerekir):
+Java 21 ve Node.js gerekir.
 
 ```bash
-cd firestore-tests
-npm install
-npm test
+cd firestore-tests && npm install
+npm run emulators          # 1. terminal: auth + firestore emülatörü
+npm run seed               # 2. terminal: örnek okul verisi
+cd ../admin
+flutter run -d chrome --dart-define=USE_EMULATOR=true
+```
+
+Örnek hesaplar (şifre `sifre123`): `admin@okul.com` (admin), `ayse@okul.com` ve
+`mehmet@okul.com` (öğretmen), `ali@ogrenci.com` vb. (öğrenci).
+
+## Testler
+
+```bash
+flutter test                                  # öğrenci uygulaması
+(cd packages/learn_core && flutter test)      # ortak paket
+(cd admin && flutter test)                    # yönetim paneli
+(cd firestore-tests && npm test)              # güvenlik kuralları (emülatörde)
 ```

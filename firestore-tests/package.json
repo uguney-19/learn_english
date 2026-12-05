@@ -4,7 +4,9 @@
   "description": "Firestore güvenlik kurallarının emülatörde testi",
   "type": "module",
   "scripts": {
-    "test": "cd .. && firebase emulators:exec --only firestore --project demo-learn-english \"RULES_PATH=firestore.rules node --test firestore-tests/rules.test.mjs\""
+    "test": "cd .. && firebase emulators:exec --only firestore --project demo-learn-english \"RULES_PATH=firestore.rules node --test firestore-tests/rules.test.mjs\"",
+    "seed": "node seed.mjs",
+    "emulators": "cd .. && firebase emulators:start --only auth,firestore --project demo-learn-english"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

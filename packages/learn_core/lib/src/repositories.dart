@@ -305,13 +305,22 @@ class AdminRepository {
         .map((s) => s.docs.map(QuizResult.fromDoc).toList());
   }
 
-  Stream<List<QuizResult>> watchStudentResults(String uid, {int limit = 50}) =>
-      db
-          .collection(Paths.users)
-          .doc(uid)
-          .collection(Paths.quizResults)
-          .orderBy('createdAt', descending: true)
-          .limit(limit)
-          .snapshots()
-          .map((s) => s.docs.map(QuizResult.fromDoc).toList());
+  /// Bir öğrencinin son sonuçları. Öğretmen [classId] vermelidir: güvenlik
+  /// kuralları yalnızca kendi sınıfına ait sonuçları okumasına izin verir.
+  Stream<List<QuizResult>> watchStudentResults(
+    String uid, {
+    String? classId,
+    int limit = 50,
+  }) {
+    Query<Map<String, dynamic>> q = db
+        .collection(Paths.users)
+        .doc(uid)
+        .collection(Paths.quizResults);
+    if (classId != null) q = q.where('classId', isEqualTo: classId);
+    return q
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .snapshots()
+        .map((s) => s.docs.map(QuizResult.fromDoc).toList());
+  }
 }

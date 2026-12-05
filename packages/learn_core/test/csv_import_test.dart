@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:learn_core/learn_core.dart';
 
@@ -69,5 +71,25 @@ void main() {
       'hi',
     );
     expect(parseWordsCsv('').words, isEmpty);
+  });
+
+  test('UTF-8 ve Windows-1254 (Türkçe Excel) baytları doğru çözülür', () {
+    expect(decodeCsvBytes(utf8.encode('ağaç;ışık')), 'ağaç;ışık');
+    // "dağ;şişe;İz;ılık;Öğün" Windows-1254 ile
+    final cp1254 = 'dağ;şişe;İz;ılık;Öğün'.runes
+        .map(
+          (c) =>
+              const {
+                0x011F: 0xF0,
+                0x015F: 0xFE,
+                0x0130: 0xDD,
+                0x0131: 0xFD,
+                0x011E: 0xD0,
+              }[c] ??
+              c,
+        )
+        .toList();
+    expect(cp1254.every((b) => b < 256), isTrue);
+    expect(decodeCsvBytes(cp1254), 'dağ;şişe;İz;ılık;Öğün');
   });
 }
