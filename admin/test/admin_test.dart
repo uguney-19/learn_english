@@ -452,7 +452,7 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // Başlık boşken kaydetmez.
-    await _tap(tester, find.text('Rastgele seç'));
+    await _tap(tester, find.text('Görünen 30 kelimeyi seç'));
     await _tap(tester, find.text('Kaydet'));
     expect(find.text('Başlık zorunlu.'), findsOneWidget);
     expect(result, isNull);
@@ -473,8 +473,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(result?.title, 'Telefon quizi');
-    expect(result?.wordIds, hasLength(11));
-    expect(result?.wordIds, contains('w29'));
+    expect(result?.wordIds, hasLength(29));
+    expect(result?.wordIds, isNot(contains('w29')));
   });
 
   testWidgets('sınıf açar ve katılma kodunu gösterir', (tester) async {
