@@ -1,7 +1,7 @@
-# Yönetim panelini Firebase Hosting'e, güvenlik kurallarını ve dizinleri
+# Öğrenci uygulamasının web sürümünü ve yönetim panelini Firebase Hosting'e, güvenlik kurallarını ve dizinleri
 # Firestore'a yükler. Gerekli GitHub sırrı: FIREBASE_SERVICE_ACCOUNT
 # (hizmet hesabı anahtarının JSON içeriği; README'deki "Otomatik yayın" bölümü).
-name: Paneli yayınla
+name: Yayınla
 
 on:
   push:
@@ -17,6 +17,7 @@ permissions:
 
 env:
   FIREBASE_PROJECT: learning-english-cb070
+  APP_SITE: learning-english-cb070-app
 
 jobs:
   test-build-deploy:
@@ -35,9 +36,13 @@ jobs:
         run: |
           (cd packages/learn_core && flutter pub get && flutter test)
           (cd admin && flutter pub get && flutter analyze && flutter test)
+          flutter pub get && flutter analyze && flutter test
 
       - name: Paneli derle
         working-directory: admin
+        run: flutter build web --release
+
+      - name: Öğrenci uygulamasını derle
         run: flutter build web --release
 
       - name: Sır var mı?
@@ -64,9 +69,14 @@ jobs:
         run: |
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          FB="npx --yes firebase-tools@15 --project $FIREBASE_PROJECT --non-interactive"
+          # Öğrenci uygulamasının sitesi ilk yayında oluşturulur.
+          $FB hosting:sites:get "$APP_SITE" >/dev/null 2>&1 \
+            || $FB hosting:sites:create "$APP_SITE"
           npx --yes firebase-tools@15 deploy \
             --only hosting,firestore \
             --project "$FIREBASE_PROJECT" \
             --non-interactive
           rm -f "$RUNNER_TEMP/sa.json"
-          echo "Panel: https://$FIREBASE_PROJECT.web.app" >> "$GITHUB_STEP_SUMMARY"
+          echo "Öğrenci uygulaması: https://$APP_SITE.web.app" >> "$GITHUB_STEP_SUMMARY"
+          echo "Yönetim paneli: https://$FIREBASE_PROJECT.web.app" >> "$GITHUB_STEP_SUMMARY"

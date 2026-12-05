@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,12 +21,29 @@ Future<void> main() async {
   runApp(LearnEnglishApp(services: await initServices()));
 }
 
+/// `--dart-define=USE_EMULATOR=true` ile yerel Firebase emülatörüne bağlanır.
+const useEmulator = bool.fromEnvironment('USE_EMULATOR');
+
+/// Emülatörde kullanılan sahte proje (demo- ön eki gerçek projeye dokunmaz).
+const _emulatorOptions = FirebaseOptions(
+  apiKey: 'demo-key',
+  appId: '1:000000000000:web:0000000000000000',
+  messagingSenderId: '000000000000',
+  projectId: 'demo-learn-english',
+);
+
 /// Firebase'i başlatır; yapılandırılmamışsa çevrimdışı moda geçer.
 Future<AppServices> initServices() async {
   try {
     await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
+      options: useEmulator
+          ? _emulatorOptions
+          : DefaultFirebaseOptions.currentPlatform,
     );
+    if (useEmulator) {
+      await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
+      FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
+    }
   } catch (e) {
     debugPrint('Firebase başlatılamadı, çevrimdışı mod: $e');
     return const AppServices.offline();
