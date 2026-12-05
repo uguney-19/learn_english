@@ -45,6 +45,11 @@ jobs:
       - name: Öğrenci uygulamasını derle
         run: flutter build web --release
 
+      - name: Kod adreslerine sürüm ekle (tarayıcı eski kodu kullanmasın)
+        run: |
+          tool/cache_bust.sh admin/build/web "${GITHUB_SHA::8}"
+          tool/cache_bust.sh build/web "${GITHUB_SHA::8}"
+
       - name: Sır var mı?
         id: secret
         env:
