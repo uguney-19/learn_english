@@ -1,0 +1,213 @@
+rules_version = '2';
+
+// learn_english Firestore güvenlik kuralları
+//
+// Roller: roles/{uid}.role = 'teacher' | 'admin'. Belge yoksa kullanıcı öğrencidir.
+//         İlk admin Firebase konsolundan elle eklenir; sonrasını adminler panelden yönetir.
+//
+// roles/{uid}                     : kişi kendi rolünü okur; admin hepsini okur ve yazar.
+// users/{uid}                     : öğrenci profili. Kendisi oluşturur/günceller (yalnız ad ve sınıf);
+//                                   admin hepsini, öğretmen kendi sınıfındakileri okur.
+// classes/{code}                  : belge kimliği katılma kodudur. Giriş yapan tek tek okuyabilir
+//                                   (kodla katılmak için); listeleme yalnız öğretmen/admin.
+// words/{id}                      : giriş yapan okur; öğretmen/admin ekler; ekleyen ya da admin değiştirir.
+// quizzes/{id}                    : yayınlanmışı herkes, taslağı öğretmen/admin okur; ekleyen ya da admin değiştirir.
+// users/{uid}/quizResults/{id}    : öğrenci kendi sonucunu ekler ve okur; sınıfının öğretmeni ve admin okur.
+//                                   Sonuçlar değiştirilemez, silinemez.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Yardımcılar ----------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function me() {
+      return request.auth.uid;
+    }
+
+    function roleDoc() {
+      return /databases/$(database)/documents/roles/$(me());
+    }
+
+    function hasRole(role) {
+      return signedIn() && exists(roleDoc()) && get(roleDoc()).data.role == role;
+    }
+
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    function isTeacher() {
+      return hasRole('teacher');
+    }
+
+    function isStaff() {
+      return signedIn() && exists(roleDoc()) && get(roleDoc()).data.role in ['teacher', 'admin'];
+    }
+
+    function classDoc(classId) {
+      return /databases/$(database)/documents/classes/$(classId);
+    }
+
+    // classId'li sınıfın öğretmeni ben miyim?
+    function teachesClass(classId) {
+      return isTeacher() && classId is string && exists(classDoc(classId))
+        && get(classDoc(classId)).data.teacherId == me();
+    }
+
+    function isText(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------- Roller ----------
+
+    match /roles/{uid} {
+      allow get: if signedIn() && (uid == me() || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['role'])
+        && request.resource.data.role in ['teacher', 'admin'];
+      // Admin kendi admin rolünü silemez (panelin kilitlenmesini önler).
+      allow delete: if isAdmin() && uid != me();
+    }
+
+    // ---------- Öğrenci profilleri ----------
+
+    function validClassField(data) {
+      return !('classId' in data) || data.classId == null
+        || (data.classId is string && exists(classDoc(data.classId)));
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (uid == me() || isAdmin()
+        || (isTeacher() && teachesClass(resource.data.get('classId', null))));
+      // Öğretmen yalnızca kendi sınıfını süzen sorgularla listeleyebilir.
+      allow list: if isAdmin()
+        || (isTeacher() && teachesClass(resource.data.get('classId', null)));
+
+      allow create: if uid == me()
+        && request.resource.data.keys().hasOnly(['email', 'displayName', 'createdAt'])
+        && request.resource.data.email == request.auth.token.email
+        && isText(request.resource.data.displayName, 0, 60)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if (uid == me() || isAdmin())
+        && changedOnly(['displayName', 'classId'])
+        && isText(request.resource.data.get('displayName', ''), 0, 60)
+        && validClassField(request.resource.data);
+
+      allow delete: if false;
+
+      // ---------- Quiz sonuçları ----------
+
+      match /quizResults/{resultId} {
+        allow read: if uid == me() || isAdmin()
+          || teachesClass(resource.data.get('classId', null));
+
+        allow create: if uid == me() && validResult(uid, request.resource.data);
+        allow update, delete: if false;
+      }
+    }
+
+    function profileClass(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.get('classId', null);
+    }
+
+    function validResult(uid, data) {
+      return data.keys().hasOnly(['score', 'total', 'createdAt', 'wrongWords', 'quizId', 'quizTitle', 'classId'])
+        && data.keys().hasAll(['score', 'total', 'createdAt'])
+        && data.total is int && data.total > 0 && data.total <= 100
+        && data.score is int && data.score >= 0 && data.score <= data.total
+        && data.createdAt == request.time
+        && (!('wrongWords' in data) || (data.wrongWords is list && data.wrongWords.size() <= data.total))
+        && (!('quizId' in data) || isText(data.quizId, 1, 100))
+        && (!('quizTitle' in data) || isText(data.quizTitle, 1, 100))
+        // Sonuçtaki sınıf, öğrencinin profilindeki sınıf olmalı (başka sınıfa sonuç yazılamaz).
+        && (!('classId' in data) || data.classId == profileClass(uid));
+    }
+
+    // Dashboard'daki collectionGroup('quizResults') sorguları.
+    match /{path=**}/quizResults/{resultId} {
+      allow read: if isAdmin() || teachesClass(resource.data.get('classId', null));
+    }
+
+    // ---------- Sınıflar ----------
+
+    match /classes/{classId} {
+      allow get: if signedIn();
+      allow list: if isAdmin() || (isTeacher() && resource.data.teacherId == me());
+
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['name', 'teacherId', 'createdAt'])
+        && isText(request.resource.data.name, 1, 60)
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.teacherId == me()
+          || (isAdmin() && exists(/databases/$(database)/documents/roles/$(request.resource.data.teacherId))));
+
+      allow update: if (isAdmin() || (isTeacher() && resource.data.teacherId == me()))
+        && changedOnly(['name', 'teacherId'])
+        && isText(request.resource.data.name, 1, 60)
+        && (request.resource.data.teacherId == resource.data.teacherId || isAdmin());
+
+      allow delete: if isAdmin() || (isTeacher() && resource.data.teacherId == me());
+    }
+
+    // ---------- Kelimeler ----------
+
+    function validWord(data) {
+      return isText(data.english, 1, 80)
+        && isText(data.turkish, 1, 120)
+        && isText(data.get('example', ''), 0, 300)
+        && isText(data.get('category', ''), 0, 40)
+        && data.get('level', '') in ['', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+    }
+
+    function ownsOrAdmin() {
+      return isAdmin() || (isTeacher() && resource.data.get('createdBy', null) == me());
+    }
+
+    match /words/{wordId} {
+      allow read: if signedIn();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['english', 'turkish', 'example', 'category', 'level', 'createdBy', 'createdAt'])
+        && validWord(request.resource.data)
+        && request.resource.data.createdBy == me()
+        && request.resource.data.createdAt == request.time;
+      allow update: if ownsOrAdmin()
+        && changedOnly(['english', 'turkish', 'example', 'category', 'level'])
+        && validWord(request.resource.data);
+      allow delete: if ownsOrAdmin();
+    }
+
+    // ---------- Hazır quizler ----------
+
+    function validQuiz(data) {
+      return isText(data.title, 1, 100)
+        && isText(data.get('description', ''), 0, 500)
+        && data.wordIds is list && data.wordIds.size() >= 2 && data.wordIds.size() <= 100
+        && data.get('level', '') in ['', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+        && data.published is bool;
+    }
+
+    match /quizzes/{quizId} {
+      allow read: if signedIn() && (resource.data.published == true || isStaff());
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['title', 'description', 'wordIds', 'level', 'published', 'createdBy', 'createdAt'])
+        && validQuiz(request.resource.data)
+        && request.resource.data.createdBy == me()
+        && request.resource.data.createdAt == request.time;
+      allow update: if ownsOrAdmin()
+        && changedOnly(['title', 'description', 'wordIds', 'level', 'published'])
+        && validQuiz(request.resource.data);
+      allow delete: if ownsOrAdmin();
+    }
+
+    // Yukarıda izin verilmeyen her şey reddedilir.
+  }
+}

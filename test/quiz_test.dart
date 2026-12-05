@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:learn_english/data/sample_words.dart';
-import 'package:learn_english/data/word.dart';
+import 'package:learn_core/learn_core.dart';
 import 'package:learn_english/quiz/quiz.dart';
 
 void main() {
@@ -72,6 +72,44 @@ void main() {
       expect(quiz.score, 2);
       expect(quiz.isFinished, isTrue);
       expect(() => quiz.answer('x'), throwsStateError);
+    });
+  });
+
+  group('yanlış kelimeler ve şık havuzu', () {
+    test('yanlış cevaplanan kelimeler sırasıyla tutulur', () {
+      final quiz = Quiz.fromWords(
+        sampleWords,
+        questionCount: 3,
+        random: Random(5),
+      );
+      final first = quiz.current.word.english;
+      quiz.answer(
+        quiz.current.options.firstWhere((o) => o != quiz.current.correctAnswer),
+      );
+      quiz.answer(quiz.current.correctAnswer);
+      final third = quiz.current.word.english;
+      quiz.answer(
+        quiz.current.options.firstWhere((o) => o != quiz.current.correctAnswer),
+      );
+      expect(quiz.wrongWords, [first, third]);
+    });
+
+    test('2 kelimelik hazır quiz, havuzdan 4 şık alır; sorular yalnız quiz kelimelerinden', () {
+      final two = sampleWords.take(2).toList();
+      final quiz = Quiz.fromWords(
+        two,
+        questionCount: 2,
+        optionPool: sampleWords,
+        random: Random(9),
+      );
+      expect(quiz.length, 2);
+      expect(
+        quiz.questions.map((q) => q.word.english).toSet(),
+        two.map((w) => w.english).toSet(),
+      );
+      for (final q in quiz.questions) {
+        expect(q.options, hasLength(4));
+      }
     });
   });
 }

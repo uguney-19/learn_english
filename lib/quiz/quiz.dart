@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import '../data/word.dart';
+import 'package:learn_core/learn_core.dart';
 
 /// Tek bir çoktan seçmeli soru: İngilizce kelime, Türkçe şıklar.
 class QuizQuestion {
@@ -25,9 +25,11 @@ class Quiz {
     List<Word> words, {
     int questionCount = 10,
     int optionCount = 4,
+    List<Word>? optionPool,
     Random? random,
   }) {
-    if (words.length < 2) {
+    final pool = [...words, ...?optionPool];
+    if (words.isEmpty || pool.map((w) => w.turkish).toSet().length < 2) {
       throw ArgumentError('Quiz için en az 2 kelime gerekir.');
     }
     final rng = random ?? Random();
@@ -36,7 +38,7 @@ class Quiz {
 
     final questions = selected.map((word) {
       final wrong =
-          words
+          pool
               .where((w) => w.turkish != word.turkish)
               .map((w) => w.turkish)
               .toSet()
@@ -55,9 +57,13 @@ class Quiz {
   final List<QuizQuestion> questions;
   int _index = 0;
   int _score = 0;
+  final List<String> _wrongWords = [];
 
   int get index => _index;
   int get score => _score;
+
+  /// Yanlış cevaplanan kelimelerin İngilizcesi (sırasıyla).
+  List<String> get wrongWords => List.unmodifiable(_wrongWords);
   int get length => questions.length;
   bool get isFinished => _index >= questions.length;
   QuizQuestion get current => questions[_index];
@@ -66,7 +72,11 @@ class Quiz {
   bool answer(String option) {
     if (isFinished) throw StateError('Quiz bitti.');
     final correct = current.isCorrect(option);
-    if (correct) _score++;
+    if (correct) {
+      _score++;
+    } else {
+      _wrongWords.add(current.word.english);
+    }
     _index++;
     return correct;
   }
