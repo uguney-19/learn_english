@@ -19,7 +19,7 @@
       ],
       "headers": [
         {
-          "source": "/index.html",
+          "source": "**/*.@(js|json|html)",
           "headers": [
             {
               "key": "Cache-Control",
@@ -28,7 +28,7 @@
           ]
         },
         {
-          "source": "/flutter_service_worker.js",
+          "source": "/",
           "headers": [
             {
               "key": "Cache-Control",
@@ -53,7 +53,7 @@
       ],
       "headers": [
         {
-          "source": "/index.html",
+          "source": "**/*.@(js|json|html)",
           "headers": [
             {
               "key": "Cache-Control",
@@ -62,7 +62,7 @@
           ]
         },
         {
-          "source": "/flutter_service_worker.js",
+          "source": "/",
           "headers": [
             {
               "key": "Cache-Control",
