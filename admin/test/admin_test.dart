@@ -112,6 +112,42 @@ void main() {
     expect(find.text('Yönetim Paneli'), findsOneWidget);
   });
 
+  testWidgets('öğretmen kaydında şifre iki kez istenir ve eşleşmeli', (
+    tester,
+  ) async {
+    final auth = MockFirebaseAuth();
+    await _pump(tester, AdminApp(auth: auth, db: FakeFirebaseFirestore()));
+    expect(find.text('Şifre (tekrar)'), findsNothing); // girişte yok
+
+    await _tap(tester, find.text('Öğretmen hesabın yok mu? Oluştur'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'E-posta'),
+      'yeni@okul.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Şifre'),
+      'sifre123',
+    );
+    await _tap(tester, find.text('Hesap oluştur').last);
+    expect(find.text('Şifreyi tekrar yaz.'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Şifre (tekrar)'),
+      'sifre124',
+    );
+    await _tap(tester, find.text('Hesap oluştur').last);
+    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
+    expect(auth.currentUser, isNull);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Şifre (tekrar)'),
+      'sifre123',
+    );
+    await _tap(tester, find.text('Hesap oluştur').last);
+    expect(find.text('Şifreler aynı değil.'), findsNothing);
+    expect(auth.currentUser?.email, 'yeni@okul.com');
+  });
+
   testWidgets('öğrenci hesabı panele giremez; profil belgesi oluşturulur', (
     tester,
   ) async {
