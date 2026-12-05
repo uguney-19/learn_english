@@ -1,0 +1,72 @@
+# Yönetim panelini Firebase Hosting'e, güvenlik kurallarını ve dizinleri
+# Firestore'a yükler. Gerekli GitHub sırrı: FIREBASE_SERVICE_ACCOUNT
+# (hizmet hesabı anahtarının JSON içeriği; README'deki "Otomatik yayın" bölümü).
+name: Paneli yayınla
+
+on:
+  push:
+    branches: [main, claude/cloud-environment-setup-2szxll]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-admin
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FIREBASE_PROJECT: learning-english-cb070
+
+jobs:
+  test-build-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+
+      - name: Testler
+        run: |
+          (cd packages/learn_core && flutter pub get && flutter test)
+          (cd admin && flutter pub get && flutter analyze && flutter test)
+
+      - name: Paneli derle
+        working-directory: admin
+        run: flutter build web --release
+
+      - name: Sır var mı?
+        id: secret
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT sırrı eklenmemiş; yayın atlandı (README: Otomatik yayın)."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: steps.secret.outputs.ok == 'true'
+        with:
+          node-version: 22
+
+      - name: Firebase'e yükle (hosting + kurallar + dizinler)
+        if: steps.secret.outputs.ok == 'true'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@15 deploy \
+            --only hosting,firestore \
+            --project "$FIREBASE_PROJECT" \
+            --non-interactive
+          rm -f "$RUNNER_TEMP/sa.json"
+          echo "Panel: https://$FIREBASE_PROJECT.web.app" >> "$GITHUB_STEP_SUMMARY"

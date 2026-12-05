@@ -100,7 +100,27 @@ flutter run -d chrome
 flutter build web          # çıktı: admin/build/web (ör. Firebase Hosting'e yüklenebilir)
 ```
 
-### CSV biçimi
+### Otomatik yayın (GitHub Actions)
+
+`.github/workflows/deploy-admin.yml`, `main` ya da `claude/cloud-environment-setup-2szxll`
+dalına her gönderimde testleri çalıştırır, paneli derler ve şunları yükler:
+panel → **https://learning-english-cb070.web.app**, `firestore.rules`, `firestore.indexes.json`.
+
+Bir kez yapılacak kurulum (yalnızca tarayıcı):
+
+1. Firebase konsolu → ⚙️ Proje ayarları → **Hizmet hesapları** → **Yeni özel anahtar oluştur**.
+   Bir JSON dosyası iner. Bu dosya gizlidir: kimseyle paylaşmayın, depoya eklemeyin.
+2. Aynı sayfada hizmet hesabının e-postasını (`firebase-adminsdk-…@…iam.gserviceaccount.com`)
+   not edin. Google Cloud konsolu → **IAM ve Yönetici → IAM** → bu hesabın satırında kalem
+   simgesi → **Başka rol ekle** → **Firebase Yöneticisi** (Firebase Admin) → Kaydet.
+3. GitHub'da depo → **Settings → Secrets and variables → Actions → New repository secret**:
+   ad `FIREBASE_SERVICE_ACCOUNT`, değer olarak JSON dosyasının tüm içeriği.
+4. Depo → **Actions → Paneli yayınla** → son çalıştırmada **Re-run jobs**
+   (ya da dala yeni bir değişiklik gönderin).
+
+Sır eklenmemişse iş akışı testleri ve derlemeyi yapar, yüklemeyi atlar.
+
+
 
 İlk satır başlıktır; ayırıcı `;` ya da `,` olabilir (Excel'in Türkçe CSV'si de olur).
 `english` ve `turkish` zorunludur, diğerleri isteğe bağlıdır. Seviye A1–C2 olmalıdır.
