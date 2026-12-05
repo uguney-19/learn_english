@@ -37,6 +37,10 @@ ve uygulama bu durumda giriş istemeden, örnek kelimelerle **çevrimdışı mod
 
 ### 2. Kendi bilgisayarınızda (depo klasöründe)
 
+Proje `learning-english-cb070` olarak bağlandı: web ayarları `lib/firebase_options.dart` ve
+`admin/lib/firebase_options.dart` içinde, varsayılan proje `.firebaserc` içinde. Web ve Windows
+hazır; Android ve iOS için aşağıdaki `flutterfire configure` komutunu çalıştırmanız yeterli.
+
 ```bash
 npm install -g firebase-tools
 firebase login
