@@ -112,7 +112,8 @@ Bir kez yapılacak kurulum (yalnızca tarayıcı):
    Bir JSON dosyası iner. Bu dosya gizlidir: kimseyle paylaşmayın, depoya eklemeyin.
 2. Aynı sayfada hizmet hesabının e-postasını (`firebase-adminsdk-…@…iam.gserviceaccount.com`)
    not edin. Google Cloud konsolu → **IAM ve Yönetici → IAM** → bu hesabın satırında kalem
-   simgesi → **Başka rol ekle** → **Firebase Yöneticisi** (Firebase Admin) → Kaydet.
+   simgesi → **Başka rol ekle** ile iki rol ekleyin → Kaydet:
+   **Firebase Yöneticisi** (Firebase Admin) ve **Hizmet Kullanımı Tüketicisi** (Service Usage Consumer).
 3. GitHub'da depo → **Settings → Secrets and variables → Actions → New repository secret**:
    ad `FIREBASE_SERVICE_ACCOUNT`, değer olarak JSON dosyasının tüm içeriği.
 4. Depo → **Actions → Paneli yayınla** → son çalıştırmada **Re-run jobs**
