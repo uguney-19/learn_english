@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../data/word.dart';
+import 'package:learn_core/learn_core.dart';
 
 /// Dokununca dönen kelime kartı: ön yüzde İngilizce, arka yüzde Türkçe anlam ve örnek cümle.
 class Flashcard extends StatelessWidget {
@@ -91,13 +91,24 @@ class _CardFace extends StatelessWidget {
                     fontStyle: FontStyle.italic,
                   ),
                 )
-              else
+              else ...[
+                if (word.level.isNotEmpty || word.category.isNotEmpty) ...[
+                  Text(
+                    [
+                      word.level,
+                      word.category,
+                    ].where((s) => s.isNotEmpty).join(' · '),
+                    style: text.labelLarge?.copyWith(color: foreground),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Text(
                   'Anlamını görmek için dokun',
                   style: text.bodyMedium?.copyWith(
                     color: foreground.withValues(alpha: 0.7),
                   ),
                 ),
+              ],
             ],
           ),
         ),

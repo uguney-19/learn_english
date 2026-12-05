@@ -1,17 +1,19 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/sample_words.dart';
-import 'data/word.dart';
 import 'firebase_options.dart';
 import 'screens/flashcards_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/quiz_hub_screen.dart';
 import 'screens/quiz_screen.dart';
 import 'services/app_services.dart';
 import 'services/auth_service.dart';
-import 'services/progress_repository.dart';
-import 'services/word_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,8 +32,7 @@ Future<AppServices> initServices() async {
   }
   return AppServices(
     auth: FirebaseAuthService(),
-    words: FirestoreWordRepository(),
-    progress: FirestoreProgressRepository(),
+    db: FirebaseFirestore.instance,
   );
 }
 
@@ -115,37 +116,78 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
   List<Word>? _words;
+  List<QuizDef> _quizzes = const [];
+
+  /// Sonuçlara yazılacak güncel sınıf (profil akışından).
+  String? _classId;
+  StreamSubscription<UserProfile?>? _profileSub;
 
   @override
   void initState() {
     super.initState();
-    _loadWords();
+    _load();
   }
 
-  Future<void> _loadWords() async {
-    List<Word> words;
+  @override
+  void dispose() {
+    _profileSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final user = widget.user;
+    final account = widget.services.account;
+    if (user != null && account != null) {
+      try {
+        await account.ensureProfile(uid: user.uid, email: user.email ?? '');
+      } catch (e) {
+        debugPrint('Profil oluşturulamadı: $e');
+      }
+      _profileSub = account
+          .watchProfile(user.uid)
+          .listen((p) => _classId = p?.classId, onError: (_) {});
+    }
+
+    List<Word> words = sampleWords;
+    List<QuizDef> quizzes = const [];
     String? warning;
-    try {
-      words = await widget.services.words.loadWords();
-    } catch (e) {
-      debugPrint('Kelimeler yüklenemedi: $e');
-      words = sampleWords;
-      warning = 'Kelimeler sunucudan alınamadı, örnek liste kullanılıyor.';
+    final content = widget.services.content;
+    if (content != null) {
+      try {
+        final loaded = await content.loadWords();
+        // Sunucuda 2'den az kelime varsa (henüz eklenmediyse) örnek liste kullanılır.
+        if (loaded.length >= 2) words = loaded;
+        quizzes = await content.loadPublishedQuizzes();
+      } catch (e) {
+        debugPrint('İçerik yüklenemedi: $e');
+        warning = 'Kelimeler sunucudan alınamadı, örnek liste kullanılıyor.';
+      }
     }
     if (!mounted) return;
-    setState(() => _words = words);
+    setState(() {
+      _words = words;
+      _quizzes = quizzes;
+    });
     if (warning != null) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(warning)));
     }
   }
 
-  void _onQuizFinished(int score, int total) {
+  void _onQuizFinished(QuizOutcome outcome, QuizDef? quiz) {
     final user = widget.user;
     final progress = widget.services.progress;
     if (user == null || progress == null) return;
     progress
-        .saveQuizResult(uid: user.uid, score: score, total: total)
+        .saveQuizResult(
+          uid: user.uid,
+          score: outcome.score,
+          total: outcome.total,
+          wrongWords: outcome.wrongWords,
+          quizId: quiz?.id,
+          quizTitle: quiz?.title,
+          classId: _classId,
+        )
         .catchError((Object e) {
           debugPrint('Quiz sonucu kaydedilemedi: $e');
           if (mounted) {
@@ -165,14 +207,25 @@ class _HomeShellState extends State<HomeShell> {
 
     final user = widget.user;
     final auth = widget.services.auth;
+    final account = widget.services.account;
     final progress = widget.services.progress;
-    final showProfile = user != null && auth != null && progress != null;
+    final showProfile =
+        user != null && auth != null && account != null && progress != null;
 
     final pages = [
       FlashcardsScreen(words: words),
-      QuizScreen(words: words, onFinished: _onQuizFinished),
+      QuizHubScreen(
+        words: words,
+        quizzes: _quizzes,
+        onFinished: _onQuizFinished,
+      ),
       if (showProfile)
-        ProfileScreen(user: user, auth: auth, progress: progress),
+        ProfileScreen(
+          user: user,
+          auth: auth,
+          account: account,
+          progress: progress,
+        ),
     ];
 
     return Scaffold(

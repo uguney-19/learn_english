@@ -1,22 +1,34 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/word.dart';
+import 'package:learn_core/learn_core.dart';
+
 import '../quiz/quiz.dart';
+
+/// Biten bir quiz'in özeti.
+typedef QuizOutcome = ({int score, int total, List<String> wrongWords});
 
 /// Çoktan seçmeli kelime quiz'i: İngilizce kelimenin Türkçe anlamını seç.
 class QuizScreen extends StatefulWidget {
   const QuizScreen({
     super.key,
     required this.words,
+    this.optionPool,
+    this.title = 'Quiz',
     this.questionCount = 10,
     this.onFinished,
   });
 
+  /// Sorulacak kelimeler.
   final List<Word> words;
+
+  /// Yanlış şıkların seçileceği ek kelimeler (hazır quizlerde tüm kelime listesi).
+  final List<Word>? optionPool;
+
+  final String title;
   final int questionCount;
 
-  /// Quiz bittiğinde puan ve soru sayısıyla çağrılır (ör. sonucu kaydetmek için).
-  final void Function(int score, int total)? onFinished;
+  /// Quiz bittiğinde çağrılır (ör. sonucu kaydetmek için).
+  final ValueChanged<QuizOutcome>? onFinished;
 
   @override
   State<QuizScreen> createState() => _QuizScreenState();
@@ -28,8 +40,11 @@ class _QuizScreenState extends State<QuizScreen> {
   /// Mevcut soru için seçilen şık; null ise henüz cevaplanmadı.
   String? _selected;
 
-  Quiz _newQuiz() =>
-      Quiz.fromWords(widget.words, questionCount: widget.questionCount);
+  Quiz _newQuiz() => Quiz.fromWords(
+    widget.words,
+    questionCount: widget.questionCount,
+    optionPool: widget.optionPool,
+  );
 
   void _restart() => setState(() {
     _quiz = _newQuiz();
@@ -41,13 +56,19 @@ class _QuizScreenState extends State<QuizScreen> {
       _quiz.answer(_selected!);
       _selected = null;
     });
-    if (_quiz.isFinished) widget.onFinished?.call(_quiz.score, _quiz.length);
+    if (_quiz.isFinished) {
+      widget.onFinished?.call((
+        score: _quiz.score,
+        total: _quiz.length,
+        wrongWords: _quiz.wrongWords,
+      ));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Quiz')),
+      appBar: AppBar(title: Text(widget.title)),
       body: SafeArea(
         child: Align(
           alignment: _quiz.isFinished ? Alignment.center : Alignment.topCenter,

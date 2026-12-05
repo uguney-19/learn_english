@@ -1,9 +1,11 @@
+import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/word.dart';
 import '../widgets/flashcard.dart';
+import '../widgets/word_filter_bar.dart';
 
-/// Kelime kartlarını tek tek gösterir; kart çevrilebilir, ileri/geri gidilebilir, karıştırılabilir.
+/// Kelime kartlarını tek tek gösterir; kart çevrilebilir, ileri/geri gidilebilir,
+/// karıştırılabilir, seviye ve kategoriye göre süzülebilir.
 class FlashcardsScreen extends StatefulWidget {
   const FlashcardsScreen({super.key, required this.words});
 
@@ -14,9 +16,25 @@ class FlashcardsScreen extends StatefulWidget {
 }
 
 class _FlashcardsScreenState extends State<FlashcardsScreen> {
-  late List<Word> _words = [...widget.words];
+  WordFilter _filter = const WordFilter();
+  late List<Word> _words = _filter.apply(widget.words);
   int _index = 0;
   bool _showBack = false;
+
+  @override
+  void didUpdateWidget(FlashcardsScreen old) {
+    super.didUpdateWidget(old);
+    if (old.words != widget.words) _setFilter(_filter);
+  }
+
+  void _setFilter(WordFilter filter) {
+    setState(() {
+      _filter = filter;
+      _words = filter.apply(widget.words);
+      _index = 0;
+      _showBack = false;
+    });
+  }
 
   void _go(int delta) {
     setState(() {
@@ -35,9 +53,8 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final word = _words[_index];
     final isFirst = _index == 0;
-    final isLast = _index == _words.length - 1;
+    final isLast = _index >= _words.length - 1;
 
     return Scaffold(
       appBar: AppBar(
@@ -46,7 +63,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
           IconButton(
             tooltip: 'Karıştır',
             icon: const Icon(Icons.shuffle),
-            onPressed: _shuffle,
+            onPressed: _words.length < 2 ? null : _shuffle,
           ),
         ],
       ),
@@ -55,49 +72,61 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              LinearProgressIndicator(value: (_index + 1) / _words.length),
-              const SizedBox(height: 8),
-              Text(
-                '${_index + 1} / ${_words.length}',
-                style: Theme.of(context).textTheme.labelLarge,
+              WordFilterBar(
+                words: widget.words,
+                filter: _filter,
+                onChanged: _setFilter,
               ),
-              const SizedBox(height: 16),
-              Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: 520,
-                      maxHeight: 420,
-                    ),
-                    child: Flashcard(
-                      key: ValueKey(word.english),
-                      word: word,
-                      showBack: _showBack,
-                      onTap: () => setState(() => _showBack = !_showBack),
+              const SizedBox(height: 12),
+              if (_words.isEmpty)
+                const Expanded(
+                  child: Center(child: Text('Bu filtreye uyan kelime yok.')),
+                )
+              else ...[
+                LinearProgressIndicator(value: (_index + 1) / _words.length),
+                const SizedBox(height: 8),
+                Text(
+                  '${_index + 1} / ${_words.length}',
+                  style: Theme.of(context).textTheme.labelLarge,
+                ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: 520,
+                        maxHeight: 420,
+                      ),
+                      child: Flashcard(
+                        key: ValueKey(_words[_index].english),
+                        word: _words[_index],
+                        showBack: _showBack,
+                        onTap: () => setState(() => _showBack = !_showBack),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: isFirst ? null : () => _go(-1),
-                      icon: const Icon(Icons.arrow_back),
-                      label: const Text('Önceki'),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: isFirst ? null : () => _go(-1),
+                        icon: const Icon(Icons.arrow_back),
+                        label: const Text('Önceki'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: isLast ? null : () => _go(1),
-                      icon: const Icon(Icons.arrow_forward),
-                      label: const Text('Sonraki'),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: isLast ? null : () => _go(1),
+                        icon: const Icon(Icons.arrow_forward),
+                        label: const Text('Sonraki'),
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

@@ -1,0 +1,8 @@
+/// learn_english öğrenci uygulaması ve admin paneli için ortak modeller,
+/// Firestore servisleri, CSV içe aktarma ve istatistik hesapları.
+library;
+
+export 'src/csv_import.dart';
+export 'src/models.dart';
+export 'src/repositories.dart';
+export 'src/stats.dart';

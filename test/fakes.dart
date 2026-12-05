@@ -1,16 +1,52 @@
 import 'dart:async';
 
-import 'package:learn_english/data/word.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:learn_core/learn_core.dart';
+import 'package:learn_english/services/app_services.dart';
 import 'package:learn_english/services/auth_service.dart';
-import 'package:learn_english/services/progress_repository.dart';
-import 'package:learn_english/services/word_repository.dart';
 
 const testWords = [
-  Word(english: 'apple', turkish: 'elma', example: 'I eat an apple.'),
-  Word(english: 'book', turkish: 'kitap', example: 'I read a book.'),
-  Word(english: 'house', turkish: 'ev', example: 'This is my house.'),
-  Word(english: 'water', turkish: 'su', example: 'I drink water.'),
+  Word(
+    english: 'apple',
+    turkish: 'elma',
+    example: 'I eat an apple.',
+    level: 'A1',
+    category: 'Yiyecek',
+  ),
+  Word(
+    english: 'book',
+    turkish: 'kitap',
+    example: 'I read a book.',
+    level: 'A1',
+    category: 'Okul',
+  ),
+  Word(
+    english: 'house',
+    turkish: 'ev',
+    example: 'This is my house.',
+    level: 'A2',
+    category: 'Ev',
+  ),
+  Word(
+    english: 'water',
+    turkish: 'su',
+    example: 'I drink water.',
+    level: 'A2',
+    category: 'Yiyecek',
+  ),
 ];
+
+/// Sahte Firestore'a test kelimelerini (kimlikleri w0..w3) yazar.
+Future<FakeFirebaseFirestore> seededDb({List<Word> words = testWords}) async {
+  final db = FakeFirebaseFirestore();
+  for (var i = 0; i < words.length; i++) {
+    await db.collection('words').doc('w$i').set(words[i].toMap());
+  }
+  return db;
+}
+
+AppServices onlineServices(FakeAuthService auth, FakeFirebaseFirestore db) =>
+    AppServices(auth: auth, db: db);
 
 /// Bellekte çalışan sahte kimlik doğrulama: kayıtlı hesaplar e-posta -> şifre.
 class FakeAuthService implements AuthService {
@@ -60,43 +96,4 @@ class FakeAuthService implements AuthService {
 
   @override
   Future<void> signOut() async => _emit(null);
-}
-
-class FakeWordRepository implements WordRepository {
-  FakeWordRepository({this.words = testWords, this.fail = false});
-
-  final List<Word> words;
-  final bool fail;
-
-  @override
-  Future<List<Word>> loadWords() async {
-    if (fail) throw Exception('çevrimdışı');
-    return words;
-  }
-}
-
-class FakeProgressRepository implements ProgressRepository {
-  final saved = <({String uid, int score, int total})>[];
-  final _controller = StreamController<List<QuizResult>>.broadcast();
-  List<QuizResult> _results = const [];
-
-  void setResults(List<QuizResult> results) {
-    _results = results;
-    _controller.add(results);
-  }
-
-  @override
-  Future<void> saveQuizResult({
-    required String uid,
-    required int score,
-    required int total,
-  }) async {
-    saved.add((uid: uid, score: score, total: total));
-  }
-
-  @override
-  Stream<List<QuizResult>> watchResults(String uid, {int limit = 20}) async* {
-    yield _results;
-    yield* _controller.stream;
-  }
 }

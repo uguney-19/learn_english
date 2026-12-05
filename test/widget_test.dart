@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:learn_english/data/word.dart';
+import 'package:learn_core/learn_core.dart';
 import 'package:learn_english/main.dart';
 import 'package:learn_english/screens/flashcards_screen.dart';
 import 'package:learn_english/screens/quiz_screen.dart';
@@ -24,6 +24,10 @@ void main() {
     expect(find.text('Kelime Kartları'), findsOneWidget);
 
     await tester.tap(find.text('Quiz').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Rastgele quiz'), findsOneWidget);
+
+    await tester.tap(find.textContaining('Başla'));
     await tester.pumpAndSettle();
     expect(find.text('Bu kelimenin anlamı nedir?'), findsOneWidget);
   });
