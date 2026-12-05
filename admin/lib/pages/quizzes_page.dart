@@ -19,10 +19,24 @@ class _QuizzesPageState extends State<QuizzesPage> {
   late final _quizzes = widget.session.content.watchQuizzes();
   late final _words = widget.session.content.watchWords();
 
-  Future<void> _edit(List<Word> words, [QuizDef? quiz]) async {
+  /// Quizin atanabileceği sınıflar: öğretmen kendi sınıflarını, admin hepsini görür.
+  late final _classes = widget.session.admin.watchClasses(
+    teacherId: widget.session.isAdmin ? null : widget.session.uid,
+  );
+
+  Future<void> _edit(
+    List<Word> words,
+    List<ClassRoom> classes, [
+    QuizDef? quiz,
+  ]) async {
     final result = await showDialog<QuizDef>(
       context: context,
-      builder: (_) => QuizDialog(quiz: quiz, words: words),
+      builder: (_) => QuizDialog(
+        quiz: quiz,
+        words: words,
+        classes: classes,
+        maxClasses: widget.session.isAdmin ? 10 : 5,
+      ),
     );
     if (result == null || !mounted) return;
     await runGuarded(
@@ -39,12 +53,8 @@ class _QuizzesPageState extends State<QuizzesPage> {
     return runGuarded(
       context,
       () => widget.session.content.saveQuiz(
-        QuizDef(
-          id: q.id,
-          title: q.title,
-          description: q.description,
+        q.copyWith(
           wordIds: q.wordIds.where(ids.contains).toList(),
-          level: q.level,
           published: !q.published,
         ),
         uid: widget.session.uid,
@@ -72,64 +82,85 @@ class _QuizzesPageState extends State<QuizzesPage> {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<Word>>(
-      stream: _words,
-      builder: (context, wordSnap) => StreamBuilder<List<QuizDef>>(
-        stream: _quizzes,
-        builder: (context, snap) {
-          final words = wordSnap.data ?? const <Word>[];
-          final ready = snap.hasData && wordSnap.hasData;
-          final header = PageHeader(
-            title: 'Quizler',
-            subtitle: 'Öğrenciler yalnızca yayındaki quizleri görür.',
-            actions: [
-              FilledButton.icon(
-                onPressed: ready && words.length >= 2
-                    ? () => _edit(words)
-                    : null,
-                icon: const Icon(Icons.add),
-                label: const Text('Quiz oluştur'),
-              ),
-            ],
-          );
-          if (!ready) {
-            return PageBody(
-              children: [header, asyncState(snap.hasError ? snap : wordSnap)],
-            );
-          }
-          final quizzes = snap.data!;
-          final wordIds = words.map((w) => w.id).toSet();
-
-          return PageBody(
-            children: [
-              header,
-              if (quizzes.isEmpty)
-                Card(
-                  child: EmptyState(
-                    icon: Icons.quiz_outlined,
-                    message: words.length < 2
-                        ? 'Quiz oluşturmak için önce en az 2 kelime ekle.'
-                        : 'Henüz quiz yok. Kelimelerden seçerek ilk quizini oluştur.',
-                  ),
-                )
-              else
-                ResponsiveGrid(
-                  minItemWidth: 320,
-                  children: [
-                    for (final q in quizzes)
-                      _QuizCard(
-                        quiz: q,
-                        wordCount: q.wordIds.where(wordIds.contains).length,
-                        editable: widget.session.canEdit(q.createdBy),
-                        onEdit: () => _edit(words, q),
-                        onToggle: () => _togglePublished(q, words),
-                        onDelete: () => _delete(q),
-                      ),
-                  ],
+    return StreamBuilder<List<ClassRoom>>(
+      stream: _classes,
+      builder: (context, classSnap) => StreamBuilder<List<Word>>(
+        stream: _words,
+        builder: (context, wordSnap) => StreamBuilder<List<QuizDef>>(
+          stream: _quizzes,
+          builder: (context, snap) {
+            final words = wordSnap.data ?? const <Word>[];
+            final classes = classSnap.data ?? const <ClassRoom>[];
+            final classNames = {for (final c in classes) c.id: c.name};
+            final ready = snap.hasData && wordSnap.hasData && classSnap.hasData;
+            final header = PageHeader(
+              title: 'Quizler',
+              subtitle:
+                  'Öğrenciler yalnızca yayındaki quizleri görür; sınıf seçtiysen '
+                  'yalnızca o sınıflar.',
+              actions: [
+                FilledButton.icon(
+                  onPressed: ready && words.length >= 2
+                      ? () => _edit(words, classes)
+                      : null,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Quiz oluştur'),
                 ),
-            ],
-          );
-        },
+              ],
+            );
+            if (!ready) {
+              return PageBody(
+                children: [
+                  header,
+                  asyncState(
+                    snap.hasError
+                        ? snap
+                        : wordSnap.hasError
+                        ? wordSnap
+                        : classSnap,
+                  ),
+                ],
+              );
+            }
+            final quizzes = snap.data!;
+            final wordIds = words.map((w) => w.id).toSet();
+
+            return PageBody(
+              children: [
+                header,
+                if (quizzes.isEmpty)
+                  Card(
+                    child: EmptyState(
+                      icon: Icons.quiz_outlined,
+                      message: words.length < 2
+                          ? 'Quiz oluşturmak için önce en az 2 kelime ekle.'
+                          : 'Henüz quiz yok. Kelimelerden seçerek ilk quizini oluştur.',
+                    ),
+                  )
+                else
+                  ResponsiveGrid(
+                    minItemWidth: 320,
+                    children: [
+                      for (final q in quizzes)
+                        _QuizCard(
+                          quiz: q,
+                          wordCount: q.wordIds.where(wordIds.contains).length,
+                          audience: q.classIds.isEmpty
+                              ? 'Tüm öğrenciler'
+                              : q.classIds
+                                    .map((id) => classNames[id] ?? id)
+                                    .join(', '),
+                          editable: widget.session.canEdit(q.createdBy),
+                          onEdit: () => _edit(words, classes, q),
+                          onToggle: () => _togglePublished(q, words),
+                          onDelete: () => _delete(q),
+                        ),
+                    ],
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -139,6 +170,7 @@ class _QuizCard extends StatelessWidget {
   const _QuizCard({
     required this.quiz,
     required this.wordCount,
+    required this.audience,
     required this.editable,
     required this.onEdit,
     required this.onToggle,
@@ -147,6 +179,9 @@ class _QuizCard extends StatelessWidget {
 
   final QuizDef quiz;
   final int wordCount;
+
+  /// Quizi kimlerin gördüğü: "Tüm öğrenciler" ya da sınıf adları.
+  final String audience;
   final bool editable;
   final VoidCallback onEdit;
   final VoidCallback onToggle;
@@ -196,6 +231,10 @@ class _QuizCard extends StatelessWidget {
                 _Meta(Icons.list_alt, '$wordCount kelime'),
                 if (quiz.level.isNotEmpty)
                   _Meta(Icons.signal_cellular_alt, quiz.level),
+                _Meta(
+                  quiz.classIds.isEmpty ? Icons.public : Icons.groups_outlined,
+                  audience,
+                ),
               ],
             ),
             if (wordCount < quiz.wordIds.length)
@@ -268,10 +307,20 @@ class _Meta extends StatelessWidget {
 
 /// Quiz oluşturma / düzenleme: başlık, açıklama, seviye, yayın durumu ve kelime seçimi.
 class QuizDialog extends StatefulWidget {
-  const QuizDialog({super.key, this.quiz, required this.words});
+  const QuizDialog({
+    super.key,
+    this.quiz,
+    required this.words,
+    this.classes = const [],
+    this.maxClasses = 10,
+  });
 
   final QuizDef? quiz;
   final List<Word> words;
+
+  /// Seçilebilecek sınıflar.
+  final List<ClassRoom> classes;
+  final int maxClasses;
 
   @override
   State<QuizDialog> createState() => _QuizDialogState();
@@ -285,6 +334,9 @@ class _QuizDialogState extends State<QuizDialog> {
   );
   late String _level = widget.quiz?.level ?? '';
   late bool _published = widget.quiz?.published ?? false;
+
+  /// Boşsa quiz tüm öğrencilere açıktır.
+  late final Set<String> _classIds = {...?widget.quiz?.classIds};
   late final Set<String> _selected = {
     ...?widget.quiz?.wordIds.where((id) => widget.words.any((w) => w.id == id)),
   };
@@ -315,7 +367,20 @@ class _QuizDialogState extends State<QuizDialog> {
       setState(() => _error = 'En az 2, en fazla 100 kelime seç.');
       return;
     }
+    if (_classIds.length > widget.maxClasses) {
+      setState(
+        () => _error = 'En fazla ${widget.maxClasses} sınıf seçebilirsin.',
+      );
+      return;
+    }
     if (!valid) return;
+    // Sınıfları listedeki sırayla yaz; burada görünmeyen (ör. admin'in eklediği)
+    // sınıfları koru.
+    final known = widget.classes.map((c) => c.id).toList();
+    final classIds = [
+      ...known.where(_classIds.contains),
+      ..._classIds.where((id) => !known.contains(id)),
+    ];
     // Kelime listesindeki sırayı koru.
     final ordered = widget.words
         .map((w) => w.id)
@@ -330,7 +395,62 @@ class _QuizDialogState extends State<QuizDialog> {
         wordIds: ordered,
         level: _level,
         published: _published,
+        classIds: classIds,
       ),
+    );
+  }
+
+  Widget _audience(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final hidden = _classIds
+        .where((id) => !widget.classes.any((c) => c.id == id))
+        .length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Kimler görsün?', style: text.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              avatar: const Icon(Icons.public, size: 18),
+              label: const Text('Tüm öğrenciler'),
+              selected: _classIds.isEmpty,
+              onSelected: (_) => setState(() {
+                _classIds.clear();
+                _error = null;
+              }),
+            ),
+            for (final c in widget.classes)
+              FilterChip(
+                label: Text(c.name),
+                selected: _classIds.contains(c.id),
+                onSelected: (on) => setState(() {
+                  on ? _classIds.add(c.id) : _classIds.remove(c.id);
+                  _error = null;
+                }),
+              ),
+          ],
+        ),
+        if (widget.classes.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Sınıflar sayfasından sınıf açınca quizi belirli sınıflara atayabilirsin.',
+              style: text.bodySmall,
+            ),
+          )
+        else if (hidden > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '+ $hidden başka sınıf (admin ekledi; korunur)',
+              style: text.bodySmall,
+            ),
+          ),
+      ],
     );
   }
 
@@ -345,7 +465,7 @@ class _QuizDialogState extends State<QuizDialog> {
       title: Text(widget.quiz == null ? 'Quiz oluştur' : 'Quizi düzenle'),
       content: SizedBox(
         width: 640,
-        height: 560,
+        height: 640,
         child: Form(
           key: _form,
           child: Column(
@@ -388,6 +508,8 @@ class _QuizDialogState extends State<QuizDialog> {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              _audience(context),
               const Divider(height: 24),
               Row(
                 children: [

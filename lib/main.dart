@@ -161,9 +161,12 @@ class _HomeShellState extends State<HomeShell> {
       } catch (e) {
         debugPrint('Profil oluşturulamadı: $e');
       }
-      _profileSub = account
-          .watchProfile(user.uid)
-          .listen((p) => _classId = p?.classId, onError: (_) {});
+      _profileSub = account.watchProfile(user.uid).listen((p) {
+        // Sınıfa katılınca / ayrılınca görünen quizler de değişir.
+        if (mounted && p?.classId != _classId) {
+          setState(() => _classId = p?.classId);
+        }
+      }, onError: (_) {});
     }
 
     List<Word> words = sampleWords;
@@ -234,7 +237,11 @@ class _HomeShellState extends State<HomeShell> {
       FlashcardsScreen(words: words),
       QuizHubScreen(
         words: words,
-        quizzes: _quizzes,
+        // Sınıf seçilmemiş quizler herkese, diğerleri yalnızca o sınıflara.
+        quizzes: [
+          for (final q in _quizzes)
+            if (q.visibleTo(_classId)) q,
+        ],
         onFinished: _onQuizFinished,
       ),
       if (showProfile)

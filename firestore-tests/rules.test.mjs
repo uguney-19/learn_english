@@ -169,6 +169,18 @@ describe('hazır quizler', () => {
   test('öğretmen kendi quizini yayınlar', () => assertSucceeds(updateDoc(doc(as('t1'), 'quizzes/q2'), { published: true })));
   test('öğretmen başkasının quizini değiştiremez', () => assertFails(updateDoc(doc(as('t2'), 'quizzes/q1'), { published: false })));
   test('admin her quizi siler', () => assertSucceeds(deleteDoc(doc(as('admin1'), 'quizzes/q1'))));
+  test('öğretmen quizi kendi sınıfına atar', () => assertSucceeds(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: ['C1'] }))));
+  test('öğretmen quizi başka öğretmenin sınıfına atayamaz', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: ['C1', 'C2'] }))));
+  test('öğretmen quizi olmayan sınıfa atayamaz', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: ['YOK'] }))));
+  test('öğretmen en fazla 5 sınıf seçer', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: ['C1', 'C1', 'C1', 'C1', 'C1', 'C1'] }))));
+  test('sınıf listesi liste olmalı', () => assertFails(addDoc(collection(as('t1'), 'quizzes'), quiz({ classIds: 'C1' }))));
+  test('admin quizi herhangi bir sınıfa atar', () => assertSucceeds(addDoc(collection(as('admin1'), 'quizzes'), quiz({ createdBy: 'admin1', classIds: ['C1', 'C2'] }))));
+  test('öğretmen kendi quizinin sınıfını değiştirir', () => assertSucceeds(updateDoc(doc(as('t1'), 'quizzes/q2'), { classIds: ['C1'] })));
+  test('öğretmen kendi quizini başka sınıfa taşıyamaz', () => assertFails(updateDoc(doc(as('t1'), 'quizzes/q2'), { classIds: ['C2'] })));
+  test('admin sınıf atadıysa öğretmen quizini yine düzenler', async () => {
+    await assertSucceeds(updateDoc(doc(as('admin1'), 'quizzes/q1'), { classIds: ['C2'] }));
+    await assertSucceeds(updateDoc(doc(as('t1'), 'quizzes/q1'), { title: 'Yeni ad', classIds: ['C2'] }));
+  });
 });
 
 describe('diğer', () => {

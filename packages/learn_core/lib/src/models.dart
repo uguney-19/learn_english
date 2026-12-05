@@ -127,6 +127,7 @@ class QuizDef {
     required this.wordIds,
     this.level = '',
     this.published = false,
+    this.classIds = const [],
     this.createdBy,
     this.createdAt,
   });
@@ -139,6 +140,7 @@ class QuizDef {
         wordIds: _strList(data['wordIds']),
         level: _str(data['level']),
         published: data['published'] == true,
+        classIds: _strList(data['classIds']),
         createdBy: _optStr(data['createdBy']),
         createdAt: readDate(data['createdAt']),
       );
@@ -149,8 +151,27 @@ class QuizDef {
   final List<String> wordIds;
   final String level;
   final bool published;
+
+  /// Quizi görecek sınıflar. Boşsa tüm öğrenciler görür.
+  final List<String> classIds;
   final String? createdBy;
   final DateTime? createdAt;
+
+  /// [classId] sınıfındaki (ya da sınıfsız, `null`) öğrenci bu quizi görür mü?
+  bool visibleTo(String? classId) =>
+      classIds.isEmpty || (classId != null && classIds.contains(classId));
+
+  QuizDef copyWith({List<String>? wordIds, bool? published}) => QuizDef(
+    id: id,
+    title: title,
+    description: description,
+    wordIds: wordIds ?? this.wordIds,
+    level: level,
+    published: published ?? this.published,
+    classIds: classIds,
+    createdBy: createdBy,
+    createdAt: createdAt,
+  );
 
   Map<String, dynamic> toMap() => {
     'title': title,
@@ -158,6 +179,7 @@ class QuizDef {
     'wordIds': wordIds,
     'level': level,
     'published': published,
+    'classIds': classIds,
   };
 }
 

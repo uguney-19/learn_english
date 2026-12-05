@@ -259,9 +259,14 @@ void main() {
     expect(find.text('En az 2, en fazla 100 kelime seç.'), findsOneWidget);
 
     await _tap(tester, find.text('dog – köpek'));
+    // Yalnızca öğretmenin kendi sınıfı seçilebilir.
+    expect(find.widgetWithText(FilterChip, '5-A'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilterChip, '5-A'));
     await _tap(tester, find.text('Kaydet'));
     expect(find.text('Kuşlar ve köpekler'), findsOneWidget);
     expect(find.text('Taslak'), findsOneWidget);
+    expect(find.text('5-A'), findsOneWidget); // yeni quizin kartında
+    expect(find.text('Tüm öğrenciler'), findsOneWidget); // eski quiz
 
     final saved =
         (await db
@@ -274,6 +279,7 @@ void main() {
     expect(saved['wordIds'], ['w2', 'w1']); // kelime listesi sırası: bird, dog
     expect(saved['published'], false);
     expect(saved['createdBy'], 't1');
+    expect(saved['classIds'], ['C1']);
   });
 
   testWidgets('sınıf açar ve katılma kodunu gösterir', (tester) async {

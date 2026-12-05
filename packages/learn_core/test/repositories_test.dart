@@ -31,6 +31,48 @@ void main() {
     });
   });
 
+  group('QuizDef sınıf hedefi', () {
+    test('sınıf seçilmemişse herkes görür', () {
+      const q = QuizDef(title: 'T', wordIds: ['a', 'b']);
+      expect(q.visibleTo(null), isTrue);
+      expect(q.visibleTo('C1'), isTrue);
+    });
+
+    test('sınıf seçilmişse yalnızca o sınıflar görür', () {
+      const q = QuizDef(
+        title: 'T',
+        wordIds: ['a', 'b'],
+        classIds: ['C1', 'C2'],
+      );
+      expect(q.visibleTo('C1'), isTrue);
+      expect(q.visibleTo('C2'), isTrue);
+      expect(q.visibleTo('C3'), isFalse);
+      expect(q.visibleTo(null), isFalse);
+    });
+
+    test('kaydedilir, okunur; eski belgelerde alan yoksa boş liste', () async {
+      final db = FakeFirebaseFirestore();
+      final repo = ContentRepository(db);
+      await repo.saveQuiz(
+        const QuizDef(title: 'T', wordIds: ['a', 'b'], classIds: ['C1']),
+        uid: 't1',
+      );
+      await db.collection('quizzes').doc('old').set({
+        'title': 'Eski',
+        'wordIds': ['a', 'b'],
+        'published': true,
+      });
+      final all = await repo.watchQuizzes().first;
+      expect(all.firstWhere((q) => q.title == 'T').classIds, ['C1']);
+      expect(all.firstWhere((q) => q.id == 'old').classIds, isEmpty);
+
+      final toggled = all
+          .firstWhere((q) => q.title == 'T')
+          .copyWith(published: true);
+      expect(toggled.classIds, ['C1']);
+    });
+  });
+
   group('ContentRepository', () {
     test('kelime ekler, günceller, siler', () async {
       final repo = ContentRepository(db);

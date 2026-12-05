@@ -261,6 +261,44 @@ void main() {
         expect(saved.containsKey('classId'), isFalse);
       },
     );
+
+    testWidgets('sınıfa atanmış quizi yalnızca o sınıfın öğrencisi görür', (
+      tester,
+    ) async {
+      final db = await seededDb();
+      await db.collection('users').doc('u1').set({
+        'email': 'ali@okul.com',
+        'displayName': 'Ali',
+        'classId': 'C1',
+      });
+      Future<void> quiz(String id, String title, List<String> classIds) =>
+          db.collection('quizzes').doc(id).set({
+            'title': title,
+            'wordIds': ['w0', 'w1'],
+            'published': true,
+            'classIds': classIds,
+          });
+      await quiz('q1', 'Herkese açık', []);
+      await quiz('q2', 'Benim sınıfım', ['C1', 'C9']);
+      await quiz('q3', 'Başka sınıf', ['C2']);
+      await _pumpApp(
+        tester,
+        auth: FakeAuthService(signedIn: _ali),
+        db: db,
+      );
+
+      await tester.tap(find.text('Quiz').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Herkese açık'), findsOneWidget);
+      expect(find.text('Benim sınıfım'), findsOneWidget);
+      expect(find.text('Başka sınıf'), findsNothing);
+
+      // Sınıftan ayrılınca yalnızca herkese açık quiz kalır.
+      await db.collection('users').doc('u1').update({'classId': null});
+      await tester.pumpAndSettle();
+      expect(find.text('Benim sınıfım'), findsNothing);
+      expect(find.text('Herkese açık'), findsOneWidget);
+    });
   });
 
   group('profil', () {
