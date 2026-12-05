@@ -193,6 +193,9 @@ service cloud.firestore {
         && isText(data.get('description', ''), 0, 500)
         && data.wordIds is list && data.wordIds.size() >= 2 && data.wordIds.size() <= 100
         && data.get('level', '') in ['', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2']
+        && data.get('levels', []) is list
+        && data.get('levels', []).size() <= 6
+        && data.get('levels', []).hasOnly(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'])
         && data.published is bool
         && data.get('classIds', []) is list && data.get('classIds', []).size() <= 10;
     }
@@ -214,13 +217,13 @@ service cloud.firestore {
     match /quizzes/{quizId} {
       allow read: if signedIn() && (resource.data.published == true || isStaff());
       allow create: if isStaff()
-        && request.resource.data.keys().hasOnly(['title', 'description', 'wordIds', 'level', 'published', 'classIds', 'createdBy', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['title', 'description', 'wordIds', 'level', 'levels', 'published', 'classIds', 'createdBy', 'createdAt'])
         && validQuiz(request.resource.data)
         && validTargets(request.resource.data)
         && request.resource.data.createdBy == me()
         && request.resource.data.createdAt == request.time;
       allow update: if ownsOrAdmin()
-        && changedOnly(['title', 'description', 'wordIds', 'level', 'published', 'classIds'])
+        && changedOnly(['title', 'description', 'wordIds', 'level', 'levels', 'published', 'classIds'])
         && validQuiz(request.resource.data)
         // Sınıflar değişmediyse yeniden denetlenmez (admin başka sınıf eklemiş olabilir).
         && (request.resource.data.get('classIds', []) == resource.data.get('classIds', [])

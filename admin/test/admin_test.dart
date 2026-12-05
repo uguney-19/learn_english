@@ -259,6 +259,9 @@ void main() {
     expect(find.text('En az 2, en fazla 100 kelime seç.'), findsOneWidget);
 
     await _tap(tester, find.text('dog – köpek'));
+    // Birden çok seviye seçilebilir; sıra seçim sırasından bağımsızdır.
+    await _tap(tester, find.widgetWithText(FilterChip, 'C1'));
+    await _tap(tester, find.widgetWithText(FilterChip, 'A1'));
     // Yalnızca öğretmenin kendi sınıfı seçilebilir.
     expect(find.widgetWithText(FilterChip, '5-A'), findsOneWidget);
     await _tap(tester, find.widgetWithText(FilterChip, '5-A'));
@@ -280,6 +283,9 @@ void main() {
     expect(saved['published'], false);
     expect(saved['createdBy'], 't1');
     expect(saved['classIds'], ['C1']);
+    expect(saved['levels'], ['A1', 'C1']);
+    expect(saved['level'], 'A1');
+    expect(find.text('A1, C1'), findsOneWidget); // kartta
   });
 
   testWidgets('quiz penceresinde kategoriye göre süzüp hepsini seçer', (
@@ -314,6 +320,16 @@ void main() {
     await _tap(tester, find.text('Yiyecek (2)').last);
     expect(find.text('apple – elma'), findsOneWidget);
     expect(find.text('cat – kedi'), findsNothing);
+
+    // Seviye süzgeci çoklu: A1 seçili, sonra A2 eklenir.
+    await _tap(tester, find.text('Seviye: Tümü'));
+    await _tap(tester, find.text('A2 (1)'));
+    expect(find.text('apple – elma'), findsNothing); // Yiyecek + A2: yok
+    await _tap(tester, find.text('A1 (4)'));
+    expect(find.text('Seviye: A1, A2'), findsOneWidget);
+    await tester.tap(find.text('Quiz oluştur').last); // menüyü kapat
+    await tester.pumpAndSettle();
+    expect(find.text('apple – elma'), findsOneWidget);
 
     await _tap(tester, find.text('Görünen 2 kelimeyi seç'));
     expect(find.text('2 seçili'), findsOneWidget);

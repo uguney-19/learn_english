@@ -31,6 +31,35 @@ void main() {
     });
   });
 
+  group('QuizDef seviyeleri', () {
+    test('birden çok seviye; sıralanır, geçersizler atılır', () {
+      final q = QuizDef.fromMap({
+        'title': 'T',
+        'wordIds': ['a', 'b'],
+        'levels': ['C1', 'a1', 'X', 'A2', 'A1'],
+      });
+      expect(q.levels, ['A1', 'A2', 'C1']);
+      expect(q.levelLabel, 'A1, A2, C1');
+      expect(q.toMap()['levels'], ['A1', 'A2', 'C1']);
+      expect(q.toMap()['level'], 'A1');
+    });
+
+    test('eski tek seviyeli quiz okunur', () {
+      final q = QuizDef.fromMap({
+        'title': 'T',
+        'wordIds': ['a', 'b'],
+        'level': 'B1',
+      });
+      expect(q.levels, ['B1']);
+    });
+
+    test('seviyesiz quiz', () {
+      final q = QuizDef.fromMap({'title': 'T', 'wordIds': ['a', 'b']});
+      expect(q.levels, isEmpty);
+      expect(q.toMap()['level'], '');
+    });
+  });
+
   group('QuizDef sınıf hedefi', () {
     test('sınıf seçilmemişse herkes görür', () {
       const q = QuizDef(title: 'T', wordIds: ['a', 'b']);

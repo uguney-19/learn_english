@@ -229,8 +229,8 @@ class _QuizCard extends StatelessWidget {
               spacing: 16,
               children: [
                 _Meta(Icons.list_alt, '$wordCount kelime'),
-                if (quiz.level.isNotEmpty)
-                  _Meta(Icons.signal_cellular_alt, quiz.level),
+                if (quiz.levels.isNotEmpty)
+                  _Meta(Icons.signal_cellular_alt, quiz.levelLabel),
                 _Meta(
                   quiz.classIds.isEmpty ? Icons.public : Icons.groups_outlined,
                   audience,
@@ -332,7 +332,9 @@ class _QuizDialogState extends State<QuizDialog> {
   late final _description = TextEditingController(
     text: widget.quiz?.description,
   );
-  late String _level = widget.quiz?.level ?? '';
+
+  /// Quizin seviyeleri (birden çok seçilebilir).
+  late final Set<String> _levels = {...?widget.quiz?.levels};
   late bool _published = widget.quiz?.published ?? false;
 
   /// Boşsa quiz tüm öğrencilere açıktır.
@@ -341,7 +343,9 @@ class _QuizDialogState extends State<QuizDialog> {
     ...?widget.quiz?.wordIds.where((id) => widget.words.any((w) => w.id == id)),
   };
   String _query = '';
-  String _filterLevel = '';
+
+  /// Kelime listesindeki seviye süzgeci; boşsa tüm seviyeler.
+  final Set<String> _filterLevels = {};
   String _filterCategory = '';
 
   /// Kelimelerde geçen kategoriler (alfabetik).
@@ -361,7 +365,9 @@ class _QuizDialogState extends State<QuizDialog> {
   List<Word> get _visible {
     final q = _query.trim().toLowerCase();
     return widget.words.where((w) {
-      if (_filterLevel.isNotEmpty && w.level != _filterLevel) return false;
+      if (_filterLevels.isNotEmpty && !_filterLevels.contains(w.level)) {
+        return false;
+      }
       if (_filterCategory.isNotEmpty && w.category != _filterCategory) {
         return false;
       }
@@ -403,9 +409,57 @@ class _QuizDialogState extends State<QuizDialog> {
         title: _title.text.trim(),
         description: _description.text.trim(),
         wordIds: ordered,
-        level: _level,
+        levels: QuizDef.sortLevels(_levels),
         published: _published,
         classIds: classIds,
+      ),
+    );
+  }
+
+  /// Kelime listesi için çoklu seviye süzgeci.
+  Widget _levelFilter() {
+    final quizLevels = QuizDef.sortLevels(_levels);
+    final label = _filterLevels.isEmpty
+        ? 'Seviye: Tümü'
+        : 'Seviye: ${QuizDef.sortLevels(_filterLevels).join(', ')}';
+    return MenuAnchor(
+      menuChildren: [
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.select_all, size: 18),
+          onPressed: () => setState(_filterLevels.clear),
+          child: const Text('Tüm seviyeler'),
+        ),
+        if (quizLevels.isNotEmpty)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.auto_awesome, size: 18),
+            onPressed: () => setState(
+              () => _filterLevels
+                ..clear()
+                ..addAll(quizLevels),
+            ),
+            child: Text('Quizin seviyeleri (${quizLevels.join(', ')})'),
+          ),
+        const Divider(height: 1),
+        for (final l in kLevels)
+          CheckboxMenuButton(
+            value: _filterLevels.contains(l),
+            closeOnActivate: false,
+            onChanged: (on) => setState(
+              () => on! ? _filterLevels.add(l) : _filterLevels.remove(l),
+            ),
+            child: Text(
+              '$l (${widget.words.where((w) => w.level == l).length})',
+            ),
+          ),
+      ],
+      builder: (context, controller, _) => SizedBox(
+        height: 48,
+        child: OutlinedButton.icon(
+          onPressed: () =>
+              controller.isOpen ? controller.close() : controller.open(),
+          icon: const Icon(Icons.filter_list, size: 18),
+          label: Text(label, overflow: TextOverflow.ellipsis),
+        ),
       ),
     );
   }
@@ -499,18 +553,31 @@ class _QuizDialogState extends State<QuizDialog> {
               ),
               Row(
                 children: [
-                  DropdownMenu<String>(
-                    width: 150,
-                    initialSelection: _level,
-                    label: const Text('Seviye'),
-                    onSelected: (v) => setState(() => _level = v ?? ''),
-                    dropdownMenuEntries: [
-                      const DropdownMenuEntry(value: '', label: '—'),
-                      for (final l in kLevels)
-                        DropdownMenuEntry(value: l, label: l),
-                    ],
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Text('Seviyeler', style: text.titleSmall),
+                        ),
+                        for (final l in kLevels)
+                          FilterChip(
+                            label: Text(l),
+                            visualDensity: VisualDensity.compact,
+                            // İşaret çıkınca çip genişler ve yanındakiler kayar.
+                            showCheckmark: false,
+                            selected: _levels.contains(l),
+                            onSelected: (on) => setState(
+                              () => on ? _levels.add(l) : _levels.remove(l),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 12),
                   const Text('Yayında'),
                   Switch(
                     value: _published,
@@ -563,17 +630,7 @@ class _QuizDialogState extends State<QuizDialog> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  DropdownMenu<String>(
-                    width: 130,
-                    initialSelection: _filterLevel,
-                    label: const Text('Seviye'),
-                    onSelected: (v) => setState(() => _filterLevel = v ?? ''),
-                    dropdownMenuEntries: [
-                      const DropdownMenuEntry(value: '', label: 'Tümü'),
-                      for (final l in kLevels)
-                        DropdownMenuEntry(value: l, label: l),
-                    ],
-                  ),
+                  _levelFilter(),
                   const SizedBox(width: 12),
                   DropdownMenu<String>(
                     width: 170,

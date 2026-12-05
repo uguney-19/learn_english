@@ -121,12 +121,17 @@ class _QuizHubScreenState extends State<QuizHubScreen> {
               Card(
                 child: ListTile(
                   leading: CircleAvatar(
-                    child: Text(e.quiz.level.isEmpty ? '?' : e.quiz.level),
+                    child: Text(switch (e.quiz.levels) {
+                      [] => '?',
+                      [final only] => only,
+                      [final first, ...] => '$first+',
+                    }, style: const TextStyle(fontSize: 13)),
                   ),
                   title: Text(e.quiz.title),
                   subtitle: Text(
                     [
                       if (e.quiz.description.isNotEmpty) e.quiz.description,
+                      if (e.quiz.levels.length > 1) e.quiz.levelLabel,
                       '${e.words.length} soru',
                     ].join(' • '),
                   ),
