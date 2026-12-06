@@ -1,8 +1,6 @@
 import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../services/auth_service.dart';
-
 /// Öğrencinin hesabı, sınıfı ve son quiz sonuçları.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({

@@ -9,6 +9,7 @@ environment:
 
 dependencies:
   supabase: ^2.16.5
+  material_ui: ^1.1.0
   flutter:
     sdk: flutter
 

@@ -1,62 +1,47 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:learn_core/learn_core.dart';
+import 'package:learn_core/widgets.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthFlowType, FlutterAuthClientOptions, Supabase;
 
-import 'firebase_options.dart';
 import 'pages/login_page.dart';
 import 'pages/shell.dart';
 import 'session.dart';
 import 'theme.dart';
 
-/// `--dart-define=USE_EMULATOR=true` ile yerel Firebase emülatörüne bağlanır.
-const useEmulator = bool.fromEnvironment('USE_EMULATOR');
-
-/// Emülatörde kullanılan sahte proje (demo- ön eki gerçek projeye dokunmaz).
-const _emulatorOptions = FirebaseOptions(
-  apiKey: 'demo-key',
-  appId: '1:000000000000:web:0000000000000000',
-  messagingSenderId: '000000000000',
-  projectId: 'demo-learn-english',
-);
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   String? setupError;
   try {
-    await Firebase.initializeApp(
-      options: useEmulator
-          ? _emulatorOptions
-          : DefaultFirebaseOptions.currentPlatform,
+    await Supabase.initialize(
+      url: kSupabaseUrl,
+      publishableKey: kSupabaseKey,
+      // E-postadaki onay/sıfırlama bağlantısı başka bir tarayıcıda açılsa da
+      // çalışsın (PKCE'de bağlantı yalnız isteğin yapıldığı tarayıcıda çalışır).
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+      ),
     );
-    if (!useEmulator) {
-      // Veriler tarayıcıda saklanır; sayfa yenilenince yalnız değişenler
-      // sunucudan okunur (günlük okuma kotası için).
-      FirebaseFirestore.instance.settings = const Settings(
-        persistenceEnabled: true,
-        webPersistentTabManager: WebPersistentMultipleTabManager(),
-      );
-    }
-    if (useEmulator) {
-      await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
-      FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
-    }
   } catch (e) {
     setupError = '$e';
   }
   runApp(
     setupError == null
-        ? AdminApp(auth: FirebaseAuth.instance, db: FirebaseFirestore.instance)
+        ? AdminApp(
+            backend: SupabaseBackend(
+              Supabase.instance.client,
+              // E-posta onayı ve şifre sıfırlama bağlantıları panele döner.
+              redirectUrl: '${Uri.base.origin}/',
+            ),
+          )
         : _SetupErrorApp(message: setupError),
   );
 }
 
 class AdminApp extends StatelessWidget {
-  const AdminApp({super.key, required this.auth, required this.db});
+  const AdminApp({super.key, required this.backend});
 
-  final FirebaseAuth auth;
-  final FirebaseFirestore db;
+  final Backend backend;
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +50,10 @@ class AdminApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      home: AuthGate(auth: auth, db: db),
+      home: PasswordRecoveryGate(
+        auth: backend.auth,
+        child: AuthGate(backend: backend),
+      ),
     );
   }
 }
@@ -73,32 +61,30 @@ class AdminApp extends StatelessWidget {
 /// Giriş yapılmamışsa giriş sayfası; öğrenci hesabıysa yetki uyarısı;
 /// öğretmen ya da adminse panel.
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.auth, required this.db});
+  const AuthGate({super.key, required this.backend});
 
-  final FirebaseAuth auth;
-  final FirebaseFirestore db;
+  final Backend backend;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
 }
 
 class _AuthGateState extends State<AuthGate> {
-  late final Stream<User?> _user = widget.auth.authStateChanges();
+  late final Stream<AppUser?> _user = widget.backend.auth.authStateChanges();
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
+    return StreamBuilder<AppUser?>(
       stream: _user,
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting) {
           return const _Loading();
         }
         final user = snap.data;
-        if (user == null) return LoginPage(auth: widget.auth);
+        if (user == null) return LoginPage(auth: widget.backend.auth);
         return _RoleGate(
           key: ValueKey(user.uid),
-          auth: widget.auth,
-          db: widget.db,
+          backend: widget.backend,
           user: user,
         );
       },
@@ -107,39 +93,31 @@ class _AuthGateState extends State<AuthGate> {
 }
 
 class _RoleGate extends StatefulWidget {
-  const _RoleGate({
-    super.key,
-    required this.auth,
-    required this.db,
-    required this.user,
-  });
+  const _RoleGate({super.key, required this.backend, required this.user});
 
-  final FirebaseAuth auth;
-  final FirebaseFirestore db;
-  final User user;
+  final Backend backend;
+  final AppUser user;
 
   @override
   State<_RoleGate> createState() => _RoleGateState();
 }
 
 class _RoleGateState extends State<_RoleGate> {
-  late final Stream<Role> _role = () {
-    final account = AccountRepository(widget.db);
-    // Profil yoksa oluştur ki admin bu kişiyi Kullanıcılar sayfasında görebilsin.
-    account
-        .ensureProfile(uid: widget.user.uid, email: widget.user.email ?? '')
-        .catchError((Object e) => debugPrint('Profil oluşturulamadı: $e'));
-    return account.watchRole(widget.user.uid);
-  }();
+  // Profil kayıtta veritabanında açılır; admin kişiyi Kullanıcılar
+  // sayfasında görür.
+  late final Stream<Role> _role = widget.backend.account.watchRole(
+    widget.user.uid,
+  );
 
   @override
   Widget build(BuildContext context) {
+    final auth = widget.backend.auth;
     return StreamBuilder<Role>(
       stream: _role,
       builder: (context, snap) {
         if (snap.hasError) {
           return _NoAccess(
-            auth: widget.auth,
+            auth: auth,
             email: widget.user.email,
             uid: widget.user.uid,
             message: 'Yetki bilgisi okunamadı: ${snap.error}',
@@ -149,15 +127,14 @@ class _RoleGateState extends State<_RoleGate> {
         if (role == null) return const _Loading();
         if (!role.isStaff) {
           return _NoAccess(
-            auth: widget.auth,
+            auth: auth,
             email: widget.user.email,
             uid: widget.user.uid,
           );
         }
         return AdminShell(
           session: AdminSession(
-            auth: widget.auth,
-            db: widget.db,
+            backend: widget.backend,
             uid: widget.user.uid,
             email: widget.user.email ?? '',
             role: role,
@@ -185,7 +162,7 @@ class _NoAccess extends StatelessWidget {
     this.message,
   });
 
-  final FirebaseAuth auth;
+  final AuthService auth;
   final String? email;
   final String uid;
   final String? message;
@@ -258,7 +235,7 @@ class _SetupErrorApp extends StatelessWidget {
                 const Icon(Icons.cloud_off, size: 48),
                 const SizedBox(height: 16),
                 const Text(
-                  'Firebase bağlantısı kurulamadı',
+                  'Sunucu bağlantısı kurulamadı',
                   style: TextStyle(fontSize: 20),
                 ),
                 const SizedBox(height: 8),

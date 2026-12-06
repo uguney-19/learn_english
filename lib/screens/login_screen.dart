@@ -1,6 +1,6 @@
+import 'package:learn_core/learn_core.dart';
+import 'package:learn_core/widgets.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../services/auth_service.dart';
 
 /// E-posta ve şifreyle giriş / kayıt ekranı.
 class LoginScreen extends StatefulWidget {
@@ -22,6 +22,9 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _obscure = true;
   String? _error;
+
+  /// Kayıttan sonra onay e-postası beklenen adres.
+  String? _pendingEmail;
 
   @override
   void dispose() {
@@ -47,11 +50,24 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    await _run(
-      () => _isRegister
-          ? widget.auth.register(email: _email.text, password: _password.text)
-          : widget.auth.signIn(email: _email.text, password: _password.text),
-    );
+    await _run(() async {
+      if (!_isRegister) {
+        await widget.auth.signIn(email: _email.text, password: _password.text);
+        return;
+      }
+      final needsConfirmation = await widget.auth.register(
+        email: _email.text,
+        password: _password.text,
+      );
+      if (needsConfirmation && mounted) {
+        setState(() {
+          _pendingEmail = _email.text.trim();
+          _isRegister = false;
+          _password.clear();
+          _passwordAgain.clear();
+        });
+      }
+    });
   }
 
   Future<void> _resetPassword() async {
@@ -92,137 +108,154 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: AutofillGroup(
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Icon(Icons.school, size: 64, color: scheme.primary),
-                      const SizedBox(height: 12),
-                      Text(
-                        'İngilizce Öğren',
-                        textAlign: TextAlign.center,
-                        style: text.headlineMedium,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _isRegister
-                            ? 'Yeni hesap oluştur'
-                            : 'Hesabına giriş yap',
-                        textAlign: TextAlign.center,
-                        style: text.titleMedium,
-                      ),
-                      const SizedBox(height: 32),
-                      TextFormField(
-                        controller: _email,
-                        keyboardType: TextInputType.emailAddress,
-                        autofillHints: const [AutofillHints.email],
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'E-posta',
-                          prefixIcon: Icon(Icons.email_outlined),
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: _validateEmail,
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _password,
-                        obscureText: _obscure,
-                        autofillHints: [
-                          _isRegister
-                              ? AutofillHints.newPassword
-                              : AutofillHints.password,
-                        ],
-                        textInputAction: _isRegister
-                            ? TextInputAction.next
-                            : TextInputAction.done,
-                        onFieldSubmitted: _isRegister ? null : (_) => _submit(),
-                        decoration: InputDecoration(
-                          labelText: 'Şifre',
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          border: const OutlineInputBorder(),
-                          suffixIcon: IconButton(
-                            tooltip: _obscure
-                                ? 'Şifreyi göster'
-                                : 'Şifreyi gizle',
-                            icon: Icon(
-                              _obscure
-                                  ? Icons.visibility
-                                  : Icons.visibility_off,
+              child: _pendingEmail != null
+                  ? CheckEmailNotice(
+                      email: _pendingEmail!,
+                      onBack: () => setState(() => _pendingEmail = null),
+                    )
+                  : AutofillGroup(
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Icon(Icons.school, size: 64, color: scheme.primary),
+                            const SizedBox(height: 12),
+                            Text(
+                              'İngilizce Öğren',
+                              textAlign: TextAlign.center,
+                              style: text.headlineMedium,
                             ),
-                            onPressed: () =>
-                                setState(() => _obscure = !_obscure),
-                          ),
-                        ),
-                        validator: (v) => (v ?? '').length < 6
-                            ? 'Şifre en az 6 karakter olmalı.'
-                            : null,
-                      ),
-                      if (_isRegister) ...[
-                        const SizedBox(height: 16),
-                        TextFormField(
-                          controller: _passwordAgain,
-                          obscureText: _obscure,
-                          textInputAction: TextInputAction.done,
-                          onFieldSubmitted: (_) => _submit(),
-                          decoration: const InputDecoration(
-                            labelText: 'Şifre (tekrar)',
-                            prefixIcon: Icon(Icons.lock_outline),
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (v) => v != _password.text
-                              ? 'Şifreler aynı değil.'
-                              : null,
-                        ),
-                      ],
-                      if (_error != null) ...[
-                        const SizedBox(height: 16),
-                        Text(
-                          _error!,
-                          textAlign: TextAlign.center,
-                          style: text.bodyMedium?.copyWith(color: scheme.error),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-                      FilledButton(
-                        onPressed: _busy ? null : _submit,
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                        ),
-                        child: _busy
-                            ? const SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                            const SizedBox(height: 4),
+                            Text(
+                              _isRegister
+                                  ? 'Yeni hesap oluştur'
+                                  : 'Hesabına giriş yap',
+                              textAlign: TextAlign.center,
+                              style: text.titleMedium,
+                            ),
+                            const SizedBox(height: 32),
+                            TextFormField(
+                              controller: _email,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              textInputAction: TextInputAction.next,
+                              decoration: const InputDecoration(
+                                labelText: 'E-posta',
+                                prefixIcon: Icon(Icons.email_outlined),
+                                border: OutlineInputBorder(),
+                              ),
+                              validator: _validateEmail,
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _password,
+                              obscureText: _obscure,
+                              autofillHints: [
+                                _isRegister
+                                    ? AutofillHints.newPassword
+                                    : AutofillHints.password,
+                              ],
+                              textInputAction: _isRegister
+                                  ? TextInputAction.next
+                                  : TextInputAction.done,
+                              onFieldSubmitted: _isRegister
+                                  ? null
+                                  : (_) => _submit(),
+                              decoration: InputDecoration(
+                                labelText: 'Şifre',
+                                helperText: _isRegister ? kPasswordRule : null,
+                                helperMaxLines: 2,
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                border: const OutlineInputBorder(),
+                                suffixIcon: IconButton(
+                                  tooltip: _obscure
+                                      ? 'Şifreyi göster'
+                                      : 'Şifreyi gizle',
+                                  icon: Icon(
+                                    _obscure
+                                        ? Icons.visibility
+                                        : Icons.visibility_off,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => _obscure = !_obscure),
                                 ),
-                              )
-                            : Text(_isRegister ? 'Kayıt ol' : 'Giriş yap'),
-                      ),
-                      const SizedBox(height: 8),
-                      if (!_isRegister)
-                        TextButton(
-                          onPressed: _busy ? null : _resetPassword,
-                          child: const Text('Şifremi unuttum'),
+                              ),
+                              validator: _isRegister
+                                  ? validateNewPassword
+                                  : (v) => (v ?? '').isEmpty
+                                        ? 'Şifre gerekli.'
+                                        : null,
+                            ),
+                            if (_isRegister) ...[
+                              const SizedBox(height: 16),
+                              TextFormField(
+                                controller: _passwordAgain,
+                                obscureText: _obscure,
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => _submit(),
+                                decoration: const InputDecoration(
+                                  labelText: 'Şifre (tekrar)',
+                                  prefixIcon: Icon(Icons.lock_outline),
+                                  border: OutlineInputBorder(),
+                                ),
+                                validator: (v) => v != _password.text
+                                    ? 'Şifreler aynı değil.'
+                                    : null,
+                              ),
+                            ],
+                            if (_error != null) ...[
+                              const SizedBox(height: 16),
+                              Text(
+                                _error!,
+                                textAlign: TextAlign.center,
+                                style: text.bodyMedium?.copyWith(
+                                  color: scheme.error,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 24),
+                            FilledButton(
+                              onPressed: _busy ? null : _submit,
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                ),
+                              ),
+                              child: _busy
+                                  ? const SizedBox.square(
+                                      dimension: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Text(
+                                      _isRegister ? 'Kayıt ol' : 'Giriş yap',
+                                    ),
+                            ),
+                            const SizedBox(height: 8),
+                            if (!_isRegister)
+                              TextButton(
+                                onPressed: _busy ? null : _resetPassword,
+                                child: const Text('Şifremi unuttum'),
+                              ),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(() {
+                                      _isRegister = !_isRegister;
+                                      _error = null;
+                                    }),
+                              child: Text(
+                                _isRegister
+                                    ? 'Zaten hesabın var mı? Giriş yap'
+                                    : 'Hesabın yok mu? Kayıt ol',
+                              ),
+                            ),
+                          ],
                         ),
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _isRegister = !_isRegister;
-                                _error = null;
-                              }),
-                        child: Text(
-                          _isRegister
-                              ? 'Zaten hesabın var mı? Giriş yap'
-                              : 'Hesabın yok mu? Kayıt ol',
-                        ),
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    ),
             ),
           ),
         ),

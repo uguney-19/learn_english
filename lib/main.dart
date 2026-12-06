@@ -1,65 +1,47 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:learn_core/learn_core.dart';
+import 'package:learn_core/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show AuthFlowType, FlutterAuthClientOptions, Supabase;
 
 import 'data/sample_words.dart';
-import 'firebase_options.dart';
 import 'screens/flashcards_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/quiz_hub_screen.dart';
 import 'screens/quiz_screen.dart';
 import 'services/app_services.dart';
-import 'services/auth_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(LearnEnglishApp(services: await initServices()));
 }
 
-/// `--dart-define=USE_EMULATOR=true` ile yerel Firebase emülatörüne bağlanır.
-const useEmulator = bool.fromEnvironment('USE_EMULATOR');
-
-/// Emülatörde kullanılan sahte proje (demo- ön eki gerçek projeye dokunmaz).
-const _emulatorOptions = FirebaseOptions(
-  apiKey: 'demo-key',
-  appId: '1:000000000000:web:0000000000000000',
-  messagingSenderId: '000000000000',
-  projectId: 'demo-learn-english',
-);
-
-/// Firebase'i başlatır; yapılandırılmamışsa çevrimdışı moda geçer.
+/// Supabase'i başlatır; ulaşılamazsa çevrimdışı moda geçer.
 Future<AppServices> initServices() async {
   try {
-    await Firebase.initializeApp(
-      options: useEmulator
-          ? _emulatorOptions
-          : DefaultFirebaseOptions.currentPlatform,
+    await Supabase.initialize(
+      url: kSupabaseUrl,
+      publishableKey: kSupabaseKey,
+      // E-postadaki onay/sıfırlama bağlantısı başka bir tarayıcıda açılsa da
+      // çalışsın (PKCE'de bağlantı yalnız isteğin yapıldığı tarayıcıda çalışır).
+      authOptions: const FlutterAuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+      ),
     );
-    if (!useEmulator) {
-      // Veriler tarayıcıda saklanır; sayfa yenilenince yalnız değişenler
-      // sunucudan okunur (günlük okuma kotası için).
-      FirebaseFirestore.instance.settings = const Settings(
-        persistenceEnabled: true,
-        webPersistentTabManager: WebPersistentMultipleTabManager(),
-      );
-    }
-    if (useEmulator) {
-      await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
-      FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
-    }
   } catch (e) {
-    debugPrint('Firebase başlatılamadı, çevrimdışı mod: $e');
+    debugPrint('Supabase başlatılamadı, çevrimdışı mod: $e');
     return const AppServices.offline();
   }
   return AppServices(
-    auth: FirebaseAuthService(),
-    db: FirebaseFirestore.instance,
+    SupabaseBackend(
+      Supabase.instance.client,
+      // E-posta onayı ve şifre sıfırlama bağlantıları bu adrese döner.
+      redirectUrl: '${Uri.base.origin}/',
+    ),
   );
 }
 
@@ -86,7 +68,10 @@ class LearnEnglishApp extends StatelessWidget {
       ),
       home: auth == null
           ? HomeShell(services: services)
-          : AuthGate(services: services, auth: auth),
+          : PasswordRecoveryGate(
+              auth: auth,
+              child: AuthGate(services: services, auth: auth),
+            ),
     );
   }
 }
@@ -140,8 +125,8 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-/// Cihazda saklanan kelime listesinin sürümü (bkz. loadWordsCached).
-const _wordsVersionKey = 'wordsVersion';
+/// Cihazda saklanan kelime listesi ve sürümü (bkz. loadWordsCached).
+const _wordsCacheKey = 'wordsCache';
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
@@ -168,15 +153,12 @@ class _HomeShellState extends State<HomeShell> {
     final user = widget.user;
     final account = widget.services.account;
     if (user != null && account != null) {
-      try {
-        await account.ensureProfile(uid: user.uid, email: user.email ?? '');
-      } catch (e) {
-        debugPrint('Profil oluşturulamadı: $e');
-      }
+      // Profil kayıtta veritabanında açılır.
       _profileSub = account.watchProfile(user.uid).listen((p) {
         // Sınıfa katılınca / ayrılınca görünen quizler de değişir.
-        if (mounted && p?.classId != _classId) {
-          setState(() => _classId = p?.classId);
+        if (mounted && p != null && p.classId != _classId) {
+          setState(() => _classId = p.classId);
+          _reloadQuizzes();
         }
       }, onError: (_) {});
     }
@@ -188,10 +170,11 @@ class _HomeShellState extends State<HomeShell> {
     if (content != null) {
       try {
         final prefs = await SharedPreferences.getInstance();
-        final result = await content.loadWordsCached(
-          syncedVersion: prefs.getInt(_wordsVersionKey),
+        final result = await loadWordsCached(
+          content,
+          read: () async => prefs.getString(_wordsCacheKey),
+          write: (s) => prefs.setString(_wordsCacheKey, s),
         );
-        await prefs.setInt(_wordsVersionKey, result.version);
         final loaded = result.words;
         // Sunucuda 2'den az kelime varsa (henüz eklenmediyse) örnek liste kullanılır.
         if (loaded.length >= 2) words = loaded;
@@ -212,6 +195,19 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  /// Öğrencinin görebildiği quizleri veritabanı süzer; sınıf değişince
+  /// yeniden okunur.
+  Future<void> _reloadQuizzes() async {
+    final content = widget.services.content;
+    if (content == null || _words == null) return;
+    try {
+      final quizzes = await content.loadPublishedQuizzes();
+      if (mounted) setState(() => _quizzes = quizzes);
+    } catch (e) {
+      debugPrint('Quizler yüklenemedi: $e');
+    }
+  }
+
   void _onQuizFinished(QuizOutcome outcome, QuizDef? quiz) {
     final user = widget.user;
     final progress = widget.services.progress;
@@ -224,7 +220,6 @@ class _HomeShellState extends State<HomeShell> {
           wrongWords: outcome.wrongWords,
           quizId: quiz?.id,
           quizTitle: quiz?.title,
-          classId: _classId,
         )
         .catchError((Object e) {
           debugPrint('Quiz sonucu kaydedilemedi: $e');

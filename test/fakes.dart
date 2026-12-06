@@ -1,9 +1,6 @@
-import 'dart:async';
-
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:learn_core/learn_core.dart';
+import 'package:learn_core/testing.dart';
 import 'package:learn_english/services/app_services.dart';
-import 'package:learn_english/services/auth_service.dart';
 
 const testWords = [
   Word(
@@ -36,64 +33,22 @@ const testWords = [
   ),
 ];
 
-/// Sahte Firestore'a test kelimelerini (kimlikleri w0..w3) yazar.
-Future<FakeFirebaseFirestore> seededDb({List<Word> words = testWords}) async {
-  final db = FakeFirebaseFirestore();
-  for (var i = 0; i < words.length; i++) {
-    await db.collection('words').doc('w$i').set(words[i].toMap());
-  }
-  return db;
+/// Öğrenci Ali'nin hesabı (şifre [aliPassword]).
+const aliEmail = 'ali@okul.com';
+const aliUid = 'u1';
+const aliPassword = 'Gizli1234';
+
+/// Test kelimelerini (kimlikleri 1..4) ve Ali'nin hesabını içeren arka uç.
+MemoryBackend seededBackend({
+  List<Word> words = testWords,
+  bool signedIn = false,
+  String? aliClass,
+}) {
+  final b = MemoryBackend();
+  if (words.isNotEmpty) b.addWords(words);
+  b.addUser(aliEmail, password: aliPassword, uid: aliUid, classId: aliClass);
+  if (signedIn) b.auth.signInAs(aliEmail);
+  return b;
 }
 
-AppServices onlineServices(FakeAuthService auth, FakeFirebaseFirestore db) =>
-    AppServices(auth: auth, db: db);
-
-/// Bellekte çalışan sahte kimlik doğrulama: kayıtlı hesaplar e-posta -> şifre.
-class FakeAuthService implements AuthService {
-  FakeAuthService({Map<String, String>? accounts, AppUser? signedIn})
-    : accounts = accounts ?? {},
-      _current = signedIn;
-
-  final Map<String, String> accounts;
-  final resetRequests = <String>[];
-  AppUser? _current;
-  final _controller = StreamController<AppUser?>.broadcast();
-
-  @override
-  Stream<AppUser?> authStateChanges() async* {
-    yield _current;
-    yield* _controller.stream;
-  }
-
-  void _emit(AppUser? user) {
-    _current = user;
-    _controller.add(user);
-  }
-
-  @override
-  Future<void> signIn({required String email, required String password}) async {
-    if (accounts[email.trim()] != password) {
-      throw AuthFailure(authErrorMessage('invalid-credential'));
-    }
-    _emit(AppUser(uid: 'uid-${email.trim()}', email: email.trim()));
-  }
-
-  @override
-  Future<void> register({
-    required String email,
-    required String password,
-  }) async {
-    if (accounts.containsKey(email.trim())) {
-      throw AuthFailure(authErrorMessage('email-already-in-use'));
-    }
-    accounts[email.trim()] = password;
-    _emit(AppUser(uid: 'uid-${email.trim()}', email: email.trim()));
-  }
-
-  @override
-  Future<void> sendPasswordReset(String email) async =>
-      resetRequests.add(email.trim());
-
-  @override
-  Future<void> signOut() async => _emit(null);
-}
+AppServices onlineServices(MemoryBackend b) => AppServices(b);

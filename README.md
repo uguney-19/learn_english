@@ -1,8 +1,9 @@
 # learn_english
 
 Öğrencilerin İngilizce öğrenmesi için Android, iOS ve Windows'ta çalışan bir Flutter uygulaması.
-Arka uç Firebase (Authentication + Cloud Firestore); öğretmen ve adminler için ayrı bir web
-yönetim paneli (`admin/`) vardır. Ortak modeller ve Firestore kodu `packages/learn_core` içindedir.
+Arka uç Supabase (Auth + PostgreSQL); öğretmen ve adminler için ayrı bir web yönetim paneli
+(`admin/`) vardır. Ortak modeller ve Supabase kodu `packages/learn_core` içindedir. İki web
+uygulaması Firebase Hosting'de yayınlanır.
 
 ## Gereksinimler
 
@@ -22,59 +23,38 @@ flutter build ios      # macOS üzerinde
 flutter build windows  # Windows üzerinde
 ```
 
-## Firebase kurulumu
+## Supabase kurulumu
 
-Uygulama Firebase Authentication (e-posta/şifre) ve Cloud Firestore kullanır.
-Firebase ayarları yapılmadan da çalışır: `lib/firebase_options.dart` bir yer tutucudur
-ve uygulama bu durumda giriş istemeden, örnek kelimelerle **çevrimdışı modda** açılır.
+Proje adresi ve herkese açık (publishable) anahtar `packages/learn_core/lib/src/supabase_config.dart`
+içindedir; bu anahtar istemcide bulunmak üzere tasarlanmıştır, veriyi veritabanındaki satır
+düzeyi güvenlik (RLS) kuralları korur. Başka bir projeye bağlanmak için:
+`flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_KEY=...`.
+Sunucuya ulaşılamazsa öğrenci uygulaması giriş istemeden, örnek kelimelerle
+**çevrimdışı modda** açılır.
 
-### 1. Firebase konsolunda (https://console.firebase.google.com)
+Veritabanı şeması ve testleri `database/` içindedir (bkz. `database/README.md`).
 
-1. Bir proje oluşturun (ya da var olanı seçin).
-2. **Authentication → Sign-in method → Email/Password**'ü etkinleştirin.
-3. **Firestore Database → Create database** ile veritabanını oluşturun
-   (bölge örn. `eur3`; "production mode" seçin, kuralları aşağıda yüklüyoruz).
+### Supabase panelinde bir kez yapılacaklar
 
-### 2. Kendi bilgisayarınızda (depo klasöründe)
+1. **Authentication → URL Configuration**: *Site URL* =
+   `https://learning-english-cb070-app.web.app`; *Redirect URLs* listesine
+   `https://learning-english-cb070-app.web.app/**` ve `https://learning-english-cb070.web.app/**`.
+   (E-posta onayı ve şifre sıfırlama bağlantıları kullanıcıyı geldiği uygulamaya döndürür.)
+2. **Authentication → Emails → SMTP Settings**: kendi e-posta servisinizi bağlayın. Supabase'in
+   yerleşik e-postası yalnızca proje ekibinin adreslerine ve saatte birkaç e-posta gönderir.
+3. **Authentication → Providers → Email**: *Confirm email* açık; şifre en az 8 karakter,
+   küçük harf, büyük harf ve rakam (uygulamadaki kural `kPasswordRule` ile aynı olmalı).
 
-Proje `learning-english-cb070` olarak bağlandı: web ayarları `lib/firebase_options.dart` ve
-`admin/lib/firebase_options.dart` içinde, varsayılan proje `.firebaserc` içinde. Web ve Windows
-hazır; Android ve iOS için aşağıdaki `flutterfire configure` komutunu çalıştırmanız yeterli.
+### İlk admini atama
 
-```bash
-npm install -g firebase-tools
-firebase login
-dart pub global activate flutterfire_cli
+Roller `user_roles` tablosundadır ve yalnızca bir admin değiştirebilir. İlk admini elle atayın:
+panelin giriş sayfasında **Oluştur** ile hesap açın, e-postadaki bağlantıyla onaylayın, sonra
+Supabase **SQL Editor**'da:
 
-# Öğrenci uygulaması
-flutterfire configure --project=<firebase-proje-kimliği> \
-  --platforms=android,ios,windows,web
-
-# Yönetim paneli (yalnızca web)
-cd admin
-flutterfire configure --project=<firebase-proje-kimliği> --platforms=web
-cd ..
-
-# Güvenlik kuralları ve dizinler
-firebase deploy --only firestore --project=<firebase-proje-kimliği>
+```sql
+insert into public.user_roles (user_id, role)
+select id, 'admin' from auth.users where email = 'sizin@adresiniz.com';
 ```
-
-- `flutterfire configure`, `lib/firebase_options.dart` (ve `admin/lib/firebase_options.dart`)
-  yer tutucusunu gerçek ayarlarla değiştirir. Bu dosyalardaki anahtarlar gizli değildir
-  (istemci kimlikleridir); depoya gönderilebilir. Veriyi koruyan, `firestore.rules`
-  dosyasındaki güvenlik kurallarıdır.
-- `firebase deploy --only firestore`, `firestore.rules` kurallarını ve
-  `firestore.indexes.json` dizinlerini yükler. Dizinlerin hazır olması birkaç dakika sürebilir.
-
-### 3. İlk admini atama
-
-Roller `roles/{uid}` belgelerinde tutulur ve yalnızca bir admin değiştirebilir. İlk admini
-konsoldan elle atayın:
-
-1. Panelin giriş sayfasında **Oluştur** ile hesap açın (ya da öğrenci uygulamasından).
-2. Firebase konsolu → **Authentication → Users** listesinden hesabın **User UID**'sini kopyalayın.
-3. **Firestore → Start collection** → koleksiyon `roles`, belge kimliği = UID,
-   alan `role` (string) = `admin`.
 
 Bundan sonra diğer öğretmenleri panelin **Kullanıcılar** sayfasından atarsınız.
 
@@ -97,7 +77,7 @@ Bundan sonra diğer öğretmenleri panelin **Kullanıcılar** sayfasından atars
 cd admin
 flutter pub get
 flutter run -d chrome
-flutter build web          # çıktı: admin/build/web (ör. Firebase Hosting'e yüklenebilir)
+flutter build web          # çıktı: admin/build/web
 ```
 
 ### Otomatik yayın (GitHub Actions)
@@ -105,7 +85,7 @@ flutter build web          # çıktı: admin/build/web (ör. Firebase Hosting'e 
 `.github/workflows/deploy.yml`, `main` ya da `claude/cloud-environment-setup-2szxll`
 dalına her gönderimde testleri çalıştırır, iki web uygulamasını derler ve şunları yükler:
 öğrenci uygulaması → **https://learning-english-cb070-app.web.app**,
-yönetim paneli → **https://learning-english-cb070.web.app**, `firestore.rules`, `firestore.indexes.json`.
+yönetim paneli → **https://learning-english-cb070.web.app** (Firebase Hosting).
 
 Bir kez yapılacak kurulum (yalnızca tarayıcı):
 
@@ -138,32 +118,9 @@ kelimeler atlanır; hatalı satırlar satır numarasıyla gösterilir.
 
 ### Veri yapısı
 
-| Yol | İçerik |
-|---|---|
-| `roles/{uid}` | `role`: `teacher` ya da `admin` (belge yoksa öğrenci) |
-| `users/{uid}` | `email`, `displayName`, `classId?`, `createdAt` |
-| `classes/{KOD}` | `name`, `teacherId`, `createdAt` — belge kimliği katılma kodudur |
-| `words/{id}` | `english`, `turkish`, `example`, `category`, `level`, `createdBy` |
-| `quizzes/{id}` | `title`, `description`, `wordIds`, `level`, `published`, `createdBy` |
-| `users/{uid}/quizResults/{id}` | `score`, `total`, `wrongWords`, `quizId?`, `quizTitle?`, `classId?`, `createdAt` |
-
-Ayrıntılı erişim kuralları `firestore.rules` içindedir: öğrenci yalnızca kendi verisini,
-öğretmen yalnızca kendi sınıfının öğrencilerini ve sonuçlarını görür.
-
-## Emülatörle deneme (Firebase projesi olmadan)
-
-Java 21 ve Node.js gerekir.
-
-```bash
-cd firestore-tests && npm install
-npm run emulators          # 1. terminal: auth + firestore emülatörü
-npm run seed               # 2. terminal: örnek okul verisi
-cd ../admin
-flutter run -d chrome --dart-define=USE_EMULATOR=true
-```
-
-Örnek hesaplar (şifre `sifre123`): `admin@okul.com` (admin), `ayse@okul.com` ve
-`mehmet@okul.com` (öğretmen), `ali@ogrenci.com` vb. (öğrenci).
+Tablolar ve erişim kuralları `database/schema.sql` içindedir: öğrenci yalnızca kendi verisini,
+öğretmen yalnızca kendi sınıfının öğrencilerini ve sonuçlarını görür. Eski Firestore
+kuralları (`firestore.rules`, `firestore-tests/`) yalnızca geçmiş için duruyor.
 
 ## Testler
 
@@ -171,5 +128,5 @@ flutter run -d chrome --dart-define=USE_EMULATOR=true
 flutter test                                  # öğrenci uygulaması
 (cd packages/learn_core && flutter test)      # ortak paket
 (cd admin && flutter test)                    # yönetim paneli
-(cd firestore-tests && npm test)              # güvenlik kuralları (emülatörde)
+PGHOST=... PGUSER=postgres database/test/run.sh  # veritabanı kuralları (yerel PostgreSQL)
 ```

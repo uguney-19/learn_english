@@ -7,5 +7,6 @@ export 'src/csv_import.dart';
 export 'src/models.dart';
 export 'src/repositories.dart';
 export 'src/stats.dart';
+export 'src/supabase_config.dart';
 export 'src/supabase_backend.dart'
     show SupabaseAuthService, SupabaseBackend, dbErrorMessage;

@@ -1,4 +1,4 @@
-import 'package:firebase_core/firebase_core.dart';
+import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Sayfa başlığı, açıklaması ve sağda eylem düğmeleri.
@@ -293,20 +293,7 @@ Future<bool> runGuarded(
     if (success != null && context.mounted) showSnack(context, success);
     return true;
   } catch (e) {
-    if (context.mounted) showSnack(context, firestoreErrorMessage(e));
+    if (context.mounted) showSnack(context, dbErrorMessage(e));
     return false;
   }
-}
-
-/// Firestore hatasını kullanıcıya anlaşılır biçimde anlatır.
-String firestoreErrorMessage(Object e) {
-  final code = e is FirebaseException ? e.code : '';
-  return switch (code) {
-    'resource-exhausted' =>
-      'Firebase günlük kullanım kotası doldu. Kota her gün Türkiye saatiyle '
-          '11:00 civarında sıfırlanır; o zamana kadar yeni kayıt yapılamaz.',
-    'permission-denied' => 'Bu işlem için yetkin yok.',
-    'unavailable' => 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.',
-    _ => 'İşlem başarısız: $e',
-  };
 }
