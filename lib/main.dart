@@ -8,11 +8,13 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import 'data/sample_words.dart';
 import 'screens/flashcards_screen.dart';
+import 'screens/join_class_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/quiz_hub_screen.dart';
 import 'screens/quiz_screen.dart';
 import 'services/app_services.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,13 +58,8 @@ class LearnEnglishApp extends StatelessWidget {
     return MaterialApp(
       title: 'İngilizce Öğren',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.indigo)),
-      darkTheme: ThemeData(
-        colorScheme: .fromSeed(
-          seedColor: Colors.indigo,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: buildStudentTheme(Brightness.light),
+      darkTheme: buildStudentTheme(Brightness.dark),
       home: auth == null
           ? HomeShell(services: services)
           : AuthGate(services: services, auth: auth),
@@ -96,12 +93,76 @@ class _AuthGateState extends State<AuthGate> {
         }
         final user = snapshot.data;
         if (user == null) return LoginScreen(auth: widget.auth);
-        return HomeShell(
+        return ClassGate(
           key: ValueKey(user.uid),
           services: widget.services,
           user: user,
         );
       },
+    );
+  }
+}
+
+/// Öğrenci bir sınıfa katılmadan uygulamaya giremez: önce sınıf kodu ekranı.
+/// Öğretmen ve adminler sınıfsız da girer.
+class ClassGate extends StatefulWidget {
+  const ClassGate({super.key, required this.services, required this.user});
+
+  final AppServices services;
+  final AppUser user;
+
+  @override
+  State<ClassGate> createState() => _ClassGateState();
+}
+
+class _ClassGateState extends State<ClassGate> {
+  late final AccountRepository _account = widget.services.account!;
+  // Rol okunamazsa öğrenci sayılır (sınıf kodu istenir).
+  late final Stream<Role> _role = _account
+      .watchRole(widget.user.uid)
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleError: (_, _, sink) => sink.add(Role.student),
+        ),
+      );
+  late final Stream<UserProfile?> _profile = _account.watchProfile(
+    widget.user.uid,
+  );
+
+  static const _loading = Scaffold(
+    body: Center(child: CircularProgressIndicator()),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Role>(
+      stream: _role,
+      builder: (context, roleSnap) => StreamBuilder<UserProfile?>(
+        stream: _profile,
+        builder: (context, profileSnap) {
+          final role = roleSnap.data;
+          final profile = profileSnap.data;
+          if (role == null) return _loading;
+          if (!role.isStaff) {
+            if (profileSnap.hasError) {
+              return const Scaffold(
+                body: Center(
+                  child: Text('Profil yüklenemedi. Sayfayı yenile.'),
+                ),
+              );
+            }
+            if (profile == null) return _loading;
+            if (profile.classId == null) {
+              return JoinClassScreen(
+                user: widget.user,
+                auth: widget.services.auth!,
+                account: _account,
+              );
+            }
+          }
+          return HomeShell(services: widget.services, user: widget.user);
+        },
+      ),
     );
   }
 }
@@ -262,23 +323,24 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       body: IndexedStack(index: _tab, children: pages),
       bottomNavigationBar: NavigationBar(
+        height: 72,
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
           const NavigationDestination(
             icon: Icon(Icons.style_outlined),
-            selectedIcon: Icon(Icons.style),
+            selectedIcon: Icon(Icons.style, color: AppColors.violet),
             label: 'Kartlar',
           ),
           const NavigationDestination(
             icon: Icon(Icons.quiz_outlined),
-            selectedIcon: Icon(Icons.quiz),
+            selectedIcon: Icon(Icons.quiz, color: AppColors.pink),
             label: 'Quiz',
           ),
           if (showProfile)
             const NavigationDestination(
               icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
+              selectedIcon: Icon(Icons.person, color: AppColors.orange),
               label: 'Profil',
             ),
         ],

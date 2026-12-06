@@ -452,6 +452,7 @@ void main() {
     await _tap(tester, _nav('Sınıflar'));
     expect(find.text('5-A'), findsOneWidget);
     expect(find.text('2 öğrenci'), findsOneWidget);
+    expect(find.text('Ayşe Hoca (sen)'), findsOneWidget); // açan öğretmen
 
     await _tap(tester, find.text('Sınıf aç'));
     await tester.enterText(find.widgetWithText(TextField, 'Sınıf adı'), '6-B');
@@ -492,6 +493,14 @@ void main() {
     await _tap(tester, find.byType(DropdownButton<Role>));
     await _tap(tester, find.text('Öğretmen').last);
     expect(b.roles['s3'], Role.teacher);
+  });
+
+  testWidgets('admin sınıf kartlarında açan öğretmeni görür', (tester) async {
+    final b = _seed()..addClass('D2D2D2', '7-C', teacherId: 'admin1');
+    await _pump(tester, _app(b, 'admin@okul.com'));
+    await _tap(tester, _nav('Sınıflar'));
+    expect(find.widgetWithText(Chip, 'Ayşe Hoca'), findsOneWidget);
+    expect(find.widgetWithText(Chip, 'Müdür (sen)'), findsOneWidget);
   });
 
   testWidgets('dashboard grafikleri koyu temada da çizilir', (tester) async {

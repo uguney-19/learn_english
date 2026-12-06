@@ -82,6 +82,14 @@ void main() {
         'teacher_id': 't1',
       });
       expect((c.id, c.teacherId), ('ABC234', 't1'));
+      expect((c.teacherName, c.label), (null, '5-A'));
+      final withTeacher = ClassRoom.fromRow({
+        'code': 'ABC234',
+        'name': '5-A',
+        'teacher_id': 't1',
+        'teacher': {'display_name': '', 'email': 'ayse@okul.com'},
+      });
+      expect(withTeacher.label, '5-A · ayse@okul.com');
     });
 
     test('quiz sınıf hedefi: seçilmemişse herkes, seçilmişse o sınıflar', () {

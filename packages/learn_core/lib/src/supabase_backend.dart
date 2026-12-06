@@ -32,6 +32,11 @@ String dbErrorMessage(Object error) {
   return 'Sunucuya ulaşılamadı. İnternet bağlantını kontrol et.';
 }
 
+/// Sınıf ve açan öğretmenin adı (classes ile profiles arasında iki ilişki
+/// olduğu için hangisi kullanılacağı açıkça yazılır).
+const _classSelect =
+    '*, teacher:profiles!classes_teacher_id_fkey(display_name, email)';
+
 Future<T> _guard<T>(Future<T> Function() action) async {
   try {
     return await action();
@@ -324,7 +329,7 @@ class _SupabaseAccount implements AccountRepository {
   Future<ClassRoom?> loadClass(String classId) => _guard(() async {
     final row = await db
         .from('classes')
-        .select()
+        .select(_classSelect)
         .eq('code', classId)
         .maybeSingle();
     return row == null ? null : ClassRoom.fromRow(row);
@@ -401,7 +406,7 @@ class _SupabaseAdmin implements AdminRepository {
   @override
   Stream<List<ClassRoom>> watchClasses({String? teacherId}) =>
       live.watch(['classes'], () async {
-        var q = db.from('classes').select();
+        var q = db.from('classes').select(_classSelect);
         if (teacherId != null) q = q.eq('teacher_id', teacherId);
         return (await q).map(ClassRoom.fromRow).toList()
           ..sort((a, b) => compareLabels(a.name, b.name));

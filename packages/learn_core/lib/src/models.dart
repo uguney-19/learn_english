@@ -281,18 +281,36 @@ class ClassRoom {
     required this.id,
     required this.name,
     required this.teacherId,
+    this.teacherName,
     this.createdAt,
   });
 
-  factory ClassRoom.fromRow(Map<String, dynamic> row) => ClassRoom(
-    id: _str(row['code']),
-    name: _str(row['name']),
-    teacherId: _str(row['teacher_id']),
-    createdAt: readDate(row['created_at']),
-  );
+  /// `classes` satırı; öğretmenin profili `teacher` adıyla gömülü gelebilir
+  /// (yalnızca okuyanın görebildiği profiller için).
+  factory ClassRoom.fromRow(Map<String, dynamic> row) {
+    final teacher = row['teacher'];
+    String? teacherName;
+    if (teacher is Map) {
+      teacherName =
+          _optStr(teacher['display_name']) ?? _optStr(teacher['email']);
+    }
+    return ClassRoom(
+      id: _str(row['code']),
+      name: _str(row['name']),
+      teacherId: _str(row['teacher_id']),
+      teacherName: teacherName,
+      createdAt: readDate(row['created_at']),
+    );
+  }
 
   final String id;
   final String name;
   final String teacherId;
+
+  /// Sınıfı açan öğretmenin adı (ya da e-postası); bilinmiyorsa null.
+  final String? teacherName;
   final DateTime? createdAt;
+
+  /// Listelerde gösterim: "5-A · Ayşe Hoca".
+  String get label => teacherName == null ? name : '$name · $teacherName';
 }

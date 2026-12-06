@@ -297,3 +297,8 @@ Future<bool> runGuarded(
     return false;
   }
 }
+
+/// Sınıfın listelerde görünen adı: listede birden çok öğretmenin sınıfı
+/// varsa (admin) öğretmen adıyla "5-A · Ayşe Hoca", yoksa yalnız "5-A".
+String classLabel(ClassRoom c, Iterable<ClassRoom> all) =>
+    all.map((x) => x.teacherId).toSet().length > 1 ? c.label : c.name;

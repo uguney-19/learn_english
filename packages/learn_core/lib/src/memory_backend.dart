@@ -159,6 +159,20 @@ class MemoryBackend implements Backend {
     return id;
   }
 
+  /// Sınıfı, açan öğretmenin adıyla birlikte verir (Supabase'teki gibi).
+  ClassRoom? _classWithTeacher(String? code) {
+    final c = classes[code];
+    if (c == null) return null;
+    final t = profiles[c.teacherId];
+    return ClassRoom(
+      id: c.id,
+      name: c.name,
+      teacherId: c.teacherId,
+      teacherName: t?.label,
+      createdAt: c.createdAt,
+    );
+  }
+
   /// Sonuçlar (en yeni önce).
   List<QuizResult> get newestResults =>
       results.reversed.toList(growable: false);
@@ -393,7 +407,7 @@ class _MemoryAccount implements AccountRepository {
   @override
   Future<ClassRoom?> loadClass(String classId) async {
     _b._read('classes');
-    return _b.classes[classId];
+    return _b._classWithTeacher(classId);
   }
 
   @override
@@ -403,7 +417,7 @@ class _MemoryAccount implements AccountRepository {
   }) async {
     final normalized = code.trim().toUpperCase();
     if (normalized.isEmpty) throw const AppFailure('Sınıf kodunu yaz.');
-    final room = _b.classes[normalized];
+    final room = _b._classWithTeacher(normalized);
     if (room == null) throw const AppFailure('Bu kodla bir sınıf bulunamadı.');
     _setClass(_b, uid, normalized);
     return room;
@@ -478,6 +492,7 @@ class _MemoryAdmin implements AdminRepository {
     () =>
         _b.classes.values
             .where((c) => teacherId == null || c.teacherId == teacherId)
+            .map((c) => _b._classWithTeacher(c.id)!)
             .toList()
           ..sort((a, b) => compareLabels(a.name, b.name)),
   );

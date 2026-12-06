@@ -19,7 +19,6 @@ Future<void> _tapText(WidgetTester tester, String text) async {
   await tester.pumpAndSettle();
 }
 
-
 /// Açık olan quiz sorusunu doğru (ya da [wrong] ise yanlış) cevaplayıp ilerler.
 Future<void> _answer(
   WidgetTester tester, {
@@ -72,8 +71,42 @@ void main() {
       final b = seededBackend()..googleAccount = 'ayse@okul.com';
       await _pumpApp(tester, b);
       await _tapText(tester, 'Google ile giriş yap');
-      expect(find.text('Kelime Kartları'), findsOneWidget);
       expect(b.profiles.values.map((p) => p.email), contains('ayse@okul.com'));
+      // Sınıfı olmayan öğrenci önce sınıf kodunu girmelidir.
+      expect(find.text('Sınıfına katıl'), findsOneWidget);
+      expect(find.text('Kelime Kartları'), findsNothing);
+    });
+
+    testWidgets('sınıfı olmayan öğrenci 6 haneli kodu girmeden giremez', (
+      tester,
+    ) async {
+      final b = seededBackend(signedIn: true, inClass: false);
+      await _pumpApp(tester, b);
+      expect(find.text('Sınıfına katıl'), findsOneWidget);
+      expect(find.text('Kelime Kartları'), findsNothing);
+
+      final field = find.widgetWithText(TextField, 'Sınıf kodu');
+      await tester.enterText(field, 'ABC');
+      await _tapText(tester, 'Katıl');
+      expect(find.text('Kod 6 karakter olmalı.'), findsOneWidget);
+
+      await tester.enterText(field, 'YANLIS');
+      await _tapText(tester, 'Katıl');
+      expect(find.text('Bu kodla bir sınıf bulunamadı.'), findsOneWidget);
+      expect(find.text('Kelime Kartları'), findsNothing);
+
+      await tester.enterText(field, 'abc234');
+      await _tapText(tester, 'Katıl');
+      expect(b.profiles[aliUid]!.classId, aliClass);
+      expect(find.text('Kelime Kartları'), findsOneWidget);
+    });
+
+    testWidgets('öğretmen ve admin sınıf kodu olmadan girer', (tester) async {
+      final b = seededBackend()
+        ..addUser('hoca@okul.com', role: Role.teacher)
+        ..auth.signInAs('hoca@okul.com');
+      await _pumpApp(tester, b);
+      expect(find.text('Kelime Kartları'), findsOneWidget);
     });
   });
 
@@ -131,8 +164,7 @@ void main() {
     testWidgets('rastgele quiz: sonuç, yanlış kelimeler ve sınıf kaydedilir', (
       tester,
     ) async {
-      final b = seededBackend(signedIn: true, aliClass: 'ABC234')
-        ..addClass('ABC234', '5-A', teacherId: 't1');
+      final b = seededBackend(signedIn: true);
       await _pumpApp(tester, b);
 
       await tester.tap(find.text('Quiz').last);
@@ -180,14 +212,14 @@ void main() {
           (saved.quizId, saved.quizTitle, saved.score),
           (q1, 'Ünite 1', 2),
         );
-        expect(saved.classId, isNull);
+        expect(saved.classId, aliClass);
       },
     );
 
     testWidgets('sınıfa atanmış quizi yalnızca o sınıfın öğrencisi görür', (
       tester,
     ) async {
-      final b = seededBackend(signedIn: true, aliClass: 'ABC234');
+      final b = seededBackend(signedIn: true);
       void quiz(String title, List<String> classIds) => b.addQuiz(
         QuizDef(
           title: title,
@@ -207,11 +239,11 @@ void main() {
       expect(find.text('Benim sınıfım'), findsOneWidget);
       expect(find.text('Başka sınıf'), findsNothing);
 
-      // Sınıftan ayrılınca yalnızca herkese açık quiz kalır.
+      // Sınıftan ayrılınca kod ekranına dönülür; sınıf quizleri görünmez.
       await b.account.leaveClass(aliUid);
       await tester.pumpAndSettle();
       expect(find.text('Benim sınıfım'), findsNothing);
-      expect(find.text('Herkese açık'), findsOneWidget);
+      expect(find.text('Sınıfına katıl'), findsOneWidget);
     });
   });
 
@@ -248,32 +280,23 @@ void main() {
       expect(find.text('Hesabına giriş yap'), findsOneWidget);
     });
 
-    testWidgets('sınıf koduyla katılır, yanlış kodda uyarır, ayrılabilir', (
+    testWidgets('sınıfını gösterir; sınıf değiştirince kod ekranına döner', (
       tester,
     ) async {
-      final b = seededBackend(signedIn: true)
-        ..addClass('ABC234', '5-A', teacherId: 't1');
+      final b = seededBackend(signedIn: true);
       await _pumpApp(tester, b);
       await tester.tap(find.text('Profil'));
       await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Sınıf kodu'),
-        'YANLIS',
-      );
-      await _tapText(tester, 'Katıl');
-      expect(find.text('Bu kodla bir sınıf bulunamadı.'), findsOneWidget);
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Sınıf kodu'),
-        'abc234',
-      );
-      await _tapText(tester, 'Katıl');
       expect(find.text('5-A'), findsOneWidget);
       expect(find.text('Sınıf kodu: ABC234'), findsOneWidget);
-      expect(b.profiles[aliUid]!.classId, 'ABC234');
 
-      await _tapText(tester, 'Ayrıl');
+      await _tapText(tester, 'Sınıf değiştir');
+      await _tapText(tester, 'Vazgeç');
+      expect(b.profiles[aliUid]!.classId, aliClass);
+
+      await _tapText(tester, 'Sınıf değiştir');
+      await _tapText(tester, 'Sınıftan ayrıl');
+      expect(b.profiles[aliUid]!.classId, isNull);
       expect(find.text('Sınıfına katıl'), findsOneWidget);
     });
 

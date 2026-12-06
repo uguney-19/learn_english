@@ -37,15 +37,19 @@ const testWords = [
 const aliEmail = 'ali@okul.com';
 const aliUid = 'u1';
 
-/// Test kelimelerini (kimlikleri 1..4) ve Ali'nin hesabını içeren arka uç.
+const aliClass = 'ABC234';
+
+/// Test kelimelerini (kimlikleri 1..4), "5-A" sınıfını (ABC234) ve Ali'nin
+/// hesabını içeren arka uç. [inClass] yanlışsa Ali henüz sınıfa katılmamıştır.
 MemoryBackend seededBackend({
   List<Word> words = testWords,
   bool signedIn = false,
-  String? aliClass,
+  bool inClass = true,
 }) {
   final b = MemoryBackend();
   if (words.isNotEmpty) b.addWords(words);
-  b.addUser(aliEmail, uid: aliUid, classId: aliClass);
+  b.addClass(aliClass, '5-A', teacherId: 't1');
+  b.addUser(aliEmail, uid: aliUid, classId: inClass ? aliClass : null);
   if (signedIn) b.auth.signInAs(aliEmail);
   return b;
 }

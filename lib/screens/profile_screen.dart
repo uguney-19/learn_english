@@ -1,6 +1,8 @@
 import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
+
 /// Öğrencinin hesabı, sınıfı ve son quiz sonuçları.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -68,38 +70,107 @@ class _ProfileScreenState extends State<ProfileScreen> {
             stream: _results,
             builder: (context, snapshot) {
               final results = snapshot.data ?? const <QuizResult>[];
+              final name = profile?.label ?? widget.user.email ?? 'Öğrenci';
               return ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 children: [
-                  Card(
-                    child: ListTile(
-                      leading: const CircleAvatar(child: Icon(Icons.person)),
-                      title: Text(
-                        profile?.label ?? widget.user.email ?? 'Öğrenci',
-                      ),
-                      subtitle: Text(
-                        results.isEmpty
-                            ? 'Henüz quiz çözülmedi'
-                            : '${results.length} quiz • ortalama %${_average(results)}',
-                      ),
-                      trailing: profile == null
-                          ? null
-                          : IconButton(
-                              tooltip: 'Adını düzenle',
-                              icon: const Icon(Icons.edit_outlined),
-                              onPressed: () => _editName(profile),
+                  GradientBox(
+                    gradient: AppColors.brand,
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 30,
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppColors.violet,
+                              child: Text(
+                                name.isEmpty
+                                    ? '?'
+                                    : name.characters.first.toUpperCase(),
+                                style: const TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Text(
+                                name,
+                                style: text.titleLarge?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            if (profile != null)
+                              IconButton(
+                                tooltip: 'Adını düzenle',
+                                color: Colors.white,
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () => _editName(profile),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          results.isEmpty
+                              ? 'Henüz quiz çözülmedi'
+                              : '${results.length} quiz • ortalama %${_average(results)}',
+                          style: text.titleSmall?.copyWith(
+                            color: Colors.white.withValues(alpha: 0.95),
+                          ),
+                        ),
+                        if (results.isNotEmpty) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              _Stat(
+                                icon: Icons.quiz_rounded,
+                                value: '${results.length}',
+                                label: 'quiz',
+                              ),
+                              const SizedBox(width: 8),
+                              _Stat(
+                                icon: Icons.check_circle_rounded,
+                                value:
+                                    '${results.fold<int>(0, (s, r) => s + r.score)}',
+                                label: 'doğru cevap',
+                              ),
+                              const SizedBox(width: 8),
+                              _Stat(
+                                icon: Icons.emoji_events_rounded,
+                                value:
+                                    '${results.where((r) => r.total > 0 && r.score == r.total).length}',
+                                label: 'tam puan',
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  if (profile != null)
+                  const SizedBox(height: 16),
+                  if (profile?.classId != null)
                     _ClassCard(
-                      profile: profile,
+                      profile: profile!,
                       account: widget.account,
                       onMessage: _snack,
                     ),
-                  const SizedBox(height: 16),
-                  Text('Son quiz sonuçları', style: text.titleMedium),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      const Icon(Icons.history_rounded, color: AppColors.pink),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Son quiz sonuçları',
+                        style: text.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 8),
                   if (snapshot.hasError)
                     const Text('Sonuçlar yüklenemedi.')
@@ -126,7 +197,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-/// Öğrencinin sınıfı: katılma kodu girme ya da sınıftan ayrılma.
+/// Başlıktaki küçük istatistik kutusu.
+class _Stat extends StatelessWidget {
+  const _Stat({required this.icon, required this.value, required this.label});
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: Colors.white, size: 20),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(color: Colors.white, fontSize: 11),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Öğrencinin sınıfı. Sınıf değiştirmek için ayrılır; uygulama kod ekranına döner.
 class _ClassCard extends StatefulWidget {
   const _ClassCard({
     required this.profile,
@@ -143,56 +251,38 @@ class _ClassCard extends StatefulWidget {
 }
 
 class _ClassCardState extends State<_ClassCard> {
-  final _code = TextEditingController();
-  bool _busy = false;
-  String? _error;
-  Future<ClassRoom?>? _room;
+  late Future<ClassRoom?> _room = _load();
 
-  @override
-  void initState() {
-    super.initState();
-    _loadRoom();
-  }
+  Future<ClassRoom?> _load() =>
+      widget.account.loadClass(widget.profile.classId!);
 
   @override
   void didUpdateWidget(_ClassCard old) {
     super.didUpdateWidget(old);
-    if (old.profile.classId != widget.profile.classId) _loadRoom();
+    if (old.profile.classId != widget.profile.classId) _room = _load();
   }
 
-  void _loadRoom() {
-    final id = widget.profile.classId;
-    _room = id == null ? null : widget.account.loadClass(id);
-  }
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  Future<void> _join() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final room = await widget.account.joinClass(
-        uid: widget.profile.uid,
-        code: _code.text,
-      );
-      _code.clear();
-      widget.onMessage('“${room.name}” sınıfına katıldın.');
-    } on AppFailure catch (e) {
-      setState(() => _error = e.message);
-    } catch (_) {
-      setState(() => _error = 'Sınıfa katılınamadı. Tekrar dene.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _leave() async {
+  Future<void> _change() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sınıf değiştirilsin mi?'),
+        content: const Text(
+          'Bu sınıftan ayrılırsın; yeni sınıfının kodunu girmen gerekir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sınıftan ayrıl'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
     try {
       await widget.account.leaveClass(widget.profile.uid);
     } catch (_) {
@@ -202,56 +292,48 @@ class _ClassCardState extends State<_ClassCard> {
 
   @override
   Widget build(BuildContext context) {
-    final room = _room;
-    if (room != null) {
-      return Card(
-        child: FutureBuilder<ClassRoom?>(
-          future: room,
-          builder: (context, snap) => ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.groups_outlined)),
-            title: Text(snap.data?.name ?? 'Sınıf'),
-            subtitle: Text('Sınıf kodu: ${widget.profile.classId}'),
-            trailing: TextButton(onPressed: _leave, child: const Text('Ayrıl')),
-          ),
-        ),
-      );
-    }
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final text = Theme.of(context).textTheme;
+    return GradientBox(
+      gradient: AppColors.ocean,
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      child: FutureBuilder<ClassRoom?>(
+        future: _room,
+        builder: (context, snap) => Row(
           children: [
-            Text(
-              'Sınıfına katıl',
-              style: Theme.of(context).textTheme.titleMedium,
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(Icons.groups_rounded, color: Colors.white),
             ),
-            const SizedBox(height: 4),
-            const Text(
-              'Öğretmeninin verdiği 6 haneli kodu yaz; sonuçlarını öğretmenin görebilir.',
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _code,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: InputDecoration(
-                      labelText: 'Sınıf kodu',
-                      border: const OutlineInputBorder(),
-                      errorText: _error,
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    snap.data?.name ?? 'Sınıf',
+                    style: text.titleMedium?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
                     ),
-                    onSubmitted: (_) => _join(),
                   ),
-                ),
-                const SizedBox(width: 12),
-                FilledButton(
-                  onPressed: _busy ? null : _join,
-                  child: const Text('Katıl'),
-                ),
-              ],
+                  Text(
+                    'Sınıf kodu: ${widget.profile.classId}',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.9),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              onPressed: _change,
+              child: const Text('Sınıf değiştir'),
             ),
           ],
         ),
@@ -267,23 +349,31 @@ class _ResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = result.ratio >= 0.7
-        ? Colors.green.shade600
-        : result.ratio >= 0.4
-        ? Colors.orange.shade700
-        : scheme.error;
+    final color = AppColors.score(result.ratio);
+    final text = Theme.of(context).textTheme;
 
-    return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: color,
-        foregroundColor: Colors.white,
-        child: Text('${(result.ratio * 100).round()}'),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(20),
       ),
-      title: Text(
-        '${result.quizTitle ?? 'Rastgele quiz'} • ${result.score} / ${result.total} doğru',
+      child: ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        leading: CircleAvatar(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          child: Text(
+            '${(result.ratio * 100).round()}',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+        title: Text(
+          '${result.quizTitle ?? 'Rastgele quiz'} • ${result.score} / ${result.total} doğru',
+          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(_formatDate(result.createdAt)),
       ),
-      subtitle: Text(_formatDate(result.createdAt)),
     );
   }
 

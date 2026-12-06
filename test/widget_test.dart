@@ -41,7 +41,7 @@ void main() {
     await tester.tap(find.text('apple'));
     await tester.pumpAndSettle();
     expect(find.text('elma'), findsOneWidget);
-    expect(find.text('I eat an apple.'), findsOneWidget);
+    expect(find.text('“I eat an apple.”'), findsOneWidget);
 
     await tester.tap(find.text('Sonraki'));
     await tester.pumpAndSettle();

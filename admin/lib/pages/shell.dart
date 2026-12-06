@@ -246,7 +246,7 @@ class ScopeSelector extends StatelessWidget {
       dropdownMenuEntries: [
         if (session.isAdmin)
           const DropdownMenuEntry(value: null, label: 'Tüm okul'),
-        for (final c in classes) DropdownMenuEntry(value: c.id, label: c.name),
+        for (final c in classes) DropdownMenuEntry(value: c.id, label: c.label),
       ],
     );
   }
