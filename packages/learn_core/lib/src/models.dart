@@ -1,24 +1,15 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 /// Avrupa Ortak Dil Çerçevesi seviyeleri.
 const kLevels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
-/// Firestore koleksiyon adları.
-abstract final class Paths {
-  static const roles = 'roles';
-  static const users = 'users';
-  static const classes = 'classes';
-  static const words = 'words';
-  static const quizzes = 'quizzes';
-  static const quizResults = 'quizResults';
-  static const meta = 'meta';
-}
-
+/// Supabase'ten gelen zaman (ISO metni) ya da DateTime.
 DateTime? readDate(Object? value) => switch (value) {
-  Timestamp t => t.toDate(),
   DateTime d => d,
+  String s => DateTime.tryParse(s)?.toLocal(),
   _ => null,
 };
+
+/// Veritabanı kimliği (bigint) ya da metin -> uygulamadaki metin kimlik.
+String _id(Object? v) => v == null ? '' : '$v';
 
 String _str(Object? v) => v is String ? v.trim() : '';
 String? _optStr(Object? v) {
@@ -31,7 +22,7 @@ List<String> _strList(Object? v) =>
 
 int _int(Object? v) => v is num ? v.toInt() : 0;
 
-/// Kullanıcı rolü. `roles/{uid}` belgesi yoksa kullanıcı öğrencidir.
+/// Kullanıcı rolü. `user_roles` tablosunda satırı yoksa kullanıcı öğrencidir.
 enum Role {
   student('Öğrenci'),
   teacher('Öğretmen'),
@@ -58,23 +49,35 @@ class Word {
     this.createdBy,
   });
 
-  /// Firestore belgesinden kelime oluşturur; zorunlu alan eksikse null döner.
-  static Word? fromMap(Map<String, dynamic> data, {String id = ''}) {
-    final english = data['english'];
-    final turkish = data['turkish'];
+  /// `words` satırından (ya da [toJson] çıktısından) kelime oluşturur;
+  /// zorunlu alan eksikse null döner.
+  static Word? fromRow(Map<String, dynamic> row) {
+    final english = row['english'];
+    final turkish = row['turkish'];
     if (english is! String || turkish is! String) return null;
     if (english.trim().isEmpty || turkish.trim().isEmpty) return null;
-    final level = _str(data['level']).toUpperCase();
+    final level = _str(row['level']).toUpperCase();
     return Word(
-      id: id,
+      id: _id(row['id']),
       english: english.trim(),
       turkish: turkish.trim(),
-      example: _str(data['example']),
-      category: _str(data['category']),
+      example: _str(row['example']),
+      category: _str(row['category']),
       level: kLevels.contains(level) ? level : '',
-      createdBy: _optStr(data['createdBy']),
+      createdBy: _optStr(row['created_by']),
     );
   }
+
+  /// Cihazdaki önbellek için ([fromRow] ile geri okunur).
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'english': english,
+    'turkish': turkish,
+    'example': example,
+    'category': category,
+    'level': level,
+    'created_by': createdBy,
+  };
 
   final String id;
   final String english;
@@ -91,14 +94,6 @@ class Word {
 
   /// Kelimeyi ekleyen öğretmen/admin.
   final String? createdBy;
-
-  Map<String, dynamic> toMap() => {
-    'english': english,
-    'turkish': turkish,
-    'example': example,
-    'category': category,
-    'level': level,
-  };
 
   Word copyWith({
     String? id,
@@ -133,18 +128,28 @@ class QuizDef {
     this.createdAt,
   });
 
-  factory QuizDef.fromMap(Map<String, dynamic> data, {String id = ''}) =>
-      QuizDef(
-        id: id,
-        title: _str(data['title']),
-        description: _str(data['description']),
-        wordIds: _strList(data['wordIds']),
-        levels: _readLevels(data),
-        published: data['published'] == true,
-        classIds: _strList(data['classIds']),
-        createdBy: _optStr(data['createdBy']),
-        createdAt: readDate(data['createdAt']),
-      );
+  /// `quizzes` satırı; `quiz_words(word_id, position)` ve
+  /// `quiz_classes(class_code)` gömülü gelir.
+  factory QuizDef.fromRow(Map<String, dynamic> row) {
+    final words = [
+      for (final w in (row['quiz_words'] as List? ?? const []))
+        if (w is Map) w,
+    ]..sort((a, b) => _int(a['position']).compareTo(_int(b['position'])));
+    return QuizDef(
+      id: _id(row['id']),
+      title: _str(row['title']),
+      description: _str(row['description']),
+      wordIds: [for (final w in words) _id(w['word_id'])],
+      levels: sortLevels(_strList(row['levels'])),
+      published: row['published'] == true,
+      classIds: [
+        for (final c in (row['quiz_classes'] as List? ?? const []))
+          if (c is Map && c['class_code'] is String) c['class_code'] as String,
+      ],
+      createdBy: _optStr(row['created_by']),
+      createdAt: readDate(row['created_at']),
+    );
+  }
 
   final String id;
   final String title;
@@ -164,13 +169,6 @@ class QuizDef {
     ];
   }
 
-  /// Eski belgelerde tek `level` alanı vardı; yenilerde `levels` listesi.
-  static List<String> _readLevels(Map<String, dynamic> data) {
-    final list = sortLevels(_strList(data['levels']));
-    if (list.isNotEmpty) return list;
-    return sortLevels([_str(data['level'])]);
-  }
-
   /// Ekranda gösterim: "A1, A2, C1" (seviye yoksa boş).
   String get levelLabel => levels.join(', ');
 
@@ -183,28 +181,22 @@ class QuizDef {
   bool visibleTo(String? classId) =>
       classIds.isEmpty || (classId != null && classIds.contains(classId));
 
-  QuizDef copyWith({List<String>? wordIds, bool? published}) => QuizDef(
-    id: id,
+  QuizDef copyWith({
+    String? id,
+    List<String>? wordIds,
+    bool? published,
+    String? createdBy,
+  }) => QuizDef(
+    id: id ?? this.id,
     title: title,
     description: description,
     wordIds: wordIds ?? this.wordIds,
     levels: levels,
     published: published ?? this.published,
     classIds: classIds,
-    createdBy: createdBy,
+    createdBy: createdBy ?? this.createdBy,
     createdAt: createdAt,
   );
-
-  Map<String, dynamic> toMap() => {
-    'title': title,
-    'description': description,
-    'wordIds': wordIds,
-    'levels': levels,
-    // Eski sürümler için tek seviye alanı da yazılır (ilk seviye).
-    'level': levels.isEmpty ? '' : levels.first,
-    'published': published,
-    'classIds': classIds,
-  };
 }
 
 /// Bitirilmiş bir quiz'in sonucu.
@@ -221,21 +213,18 @@ class QuizResult {
     this.classId,
   });
 
-  /// [uid] belgenin yolundan (`users/{uid}/quizResults/{id}`) okunur.
-  factory QuizResult.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data() ?? const {};
-    return QuizResult(
-      id: doc.id,
-      uid: doc.reference.parent.parent?.id ?? '',
-      score: _int(data['score']),
-      total: _int(data['total']),
-      createdAt: readDate(data['createdAt']),
-      wrongWords: _strList(data['wrongWords']),
-      quizId: _optStr(data['quizId']),
-      quizTitle: _optStr(data['quizTitle']),
-      classId: _optStr(data['classId']),
-    );
-  }
+  /// `quiz_results` satırı.
+  factory QuizResult.fromRow(Map<String, dynamic> row) => QuizResult(
+    id: _id(row['id']),
+    uid: _str(row['user_id']),
+    score: _int(row['score']),
+    total: _int(row['total']),
+    createdAt: readDate(row['created_at']),
+    wrongWords: _strList(row['wrong_words']),
+    quizId: row['quiz_id'] == null ? null : _id(row['quiz_id']),
+    quizTitle: _optStr(row['quiz_title']),
+    classId: _optStr(row['class_code']),
+  );
 
   final String id;
   final String uid;
@@ -258,7 +247,7 @@ class QuizResult {
   double get ratio => total == 0 ? 0 : score / total;
 }
 
-/// Öğrencinin profil belgesi (`users/{uid}`).
+/// Kullanıcının profili (`profiles` tablosu).
 class UserProfile {
   const UserProfile({
     required this.uid,
@@ -268,15 +257,12 @@ class UserProfile {
     this.createdAt,
   });
 
-  factory UserProfile.fromMap(
-    Map<String, dynamic> data, {
-    required String uid,
-  }) => UserProfile(
-    uid: uid,
-    email: _str(data['email']),
-    displayName: _str(data['displayName']),
-    classId: _optStr(data['classId']),
-    createdAt: readDate(data['createdAt']),
+  factory UserProfile.fromRow(Map<String, dynamic> row) => UserProfile(
+    uid: _str(row['id']),
+    email: _str(row['email']),
+    displayName: _str(row['display_name']),
+    classId: _optStr(row['class_id']),
+    createdAt: readDate(row['created_at']),
   );
 
   final String uid;
@@ -289,25 +275,42 @@ class UserProfile {
   String get label => displayName.isNotEmpty ? displayName : email;
 }
 
-/// Bir öğretmenin sınıfı. Belge kimliği öğrencilerin girdiği katılma kodudur.
+/// Bir öğretmenin sınıfı. Kimliği öğrencilerin girdiği katılma kodudur.
 class ClassRoom {
   const ClassRoom({
     required this.id,
     required this.name,
     required this.teacherId,
+    this.teacherName,
     this.createdAt,
   });
 
-  factory ClassRoom.fromMap(Map<String, dynamic> data, {required String id}) =>
-      ClassRoom(
-        id: id,
-        name: _str(data['name']),
-        teacherId: _str(data['teacherId']),
-        createdAt: readDate(data['createdAt']),
-      );
+  /// `classes` satırı; öğretmenin profili `teacher` adıyla gömülü gelebilir
+  /// (yalnızca okuyanın görebildiği profiller için).
+  factory ClassRoom.fromRow(Map<String, dynamic> row) {
+    final teacher = row['teacher'];
+    String? teacherName;
+    if (teacher is Map) {
+      teacherName =
+          _optStr(teacher['display_name']) ?? _optStr(teacher['email']);
+    }
+    return ClassRoom(
+      id: _str(row['code']),
+      name: _str(row['name']),
+      teacherId: _str(row['teacher_id']),
+      teacherName: teacherName,
+      createdAt: readDate(row['created_at']),
+    );
+  }
 
   final String id;
   final String name;
   final String teacherId;
+
+  /// Sınıfı açan öğretmenin adı (ya da e-postası); bilinmiyorsa null.
+  final String? teacherName;
   final DateTime? createdAt;
+
+  /// Listelerde gösterim: "5-A / Ayşe Hoca".
+  String get label => teacherName == null ? name : '$name / $teacherName';
 }

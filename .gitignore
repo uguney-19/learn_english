@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firestore dışa aktarım aracı
+tool/firestore_export/node_modules/
+firestore-export.json

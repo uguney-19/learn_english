@@ -1,6 +1,8 @@
 import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
+
 /// Seviye ve kategoriye göre kelime süzgeci. Boş alan = filtre yok.
 class WordFilter {
   const WordFilter({this.level = '', this.category = ''});
@@ -55,6 +57,16 @@ class WordFilterBar extends StatelessWidget {
                     padding: const EdgeInsets.only(right: 6),
                     child: FilterChip(
                       label: Text(l),
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: filter.level == l
+                            ? Colors.white
+                            : AppColors.level(l),
+                      ),
+                      showCheckmark: false,
+                      selectedColor: AppColors.level(l),
+                      backgroundColor: AppColors.level(l)
+                          .withValues(alpha: 0.12),
                       selected: filter.level == l,
                       onSelected: (on) => onChanged(
                         WordFilter(

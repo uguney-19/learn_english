@@ -1,65 +1,46 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    show GoTrueClientSignInProvider, OAuthProvider, Supabase;
 
 import 'data/sample_words.dart';
-import 'firebase_options.dart';
 import 'screens/flashcards_screen.dart';
+import 'screens/join_class_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/quiz_hub_screen.dart';
 import 'screens/quiz_screen.dart';
 import 'services/app_services.dart';
-import 'services/auth_service.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(LearnEnglishApp(services: await initServices()));
 }
 
-/// `--dart-define=USE_EMULATOR=true` ile yerel Firebase emülatörüne bağlanır.
-const useEmulator = bool.fromEnvironment('USE_EMULATOR');
-
-/// Emülatörde kullanılan sahte proje (demo- ön eki gerçek projeye dokunmaz).
-const _emulatorOptions = FirebaseOptions(
-  apiKey: 'demo-key',
-  appId: '1:000000000000:web:0000000000000000',
-  messagingSenderId: '000000000000',
-  projectId: 'demo-learn-english',
-);
-
-/// Firebase'i başlatır; yapılandırılmamışsa çevrimdışı moda geçer.
+/// Supabase'i başlatır; ulaşılamazsa çevrimdışı moda geçer.
 Future<AppServices> initServices() async {
   try {
-    await Firebase.initializeApp(
-      options: useEmulator
-          ? _emulatorOptions
-          : DefaultFirebaseOptions.currentPlatform,
-    );
-    if (!useEmulator) {
-      // Veriler tarayıcıda saklanır; sayfa yenilenince yalnız değişenler
-      // sunucudan okunur (günlük okuma kotası için).
-      FirebaseFirestore.instance.settings = const Settings(
-        persistenceEnabled: true,
-        webPersistentTabManager: WebPersistentMultipleTabManager(),
-      );
-    }
-    if (useEmulator) {
-      await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
-      FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8080);
-    }
+    await Supabase.initialize(url: kSupabaseUrl, publishableKey: kSupabaseKey);
   } catch (e) {
-    debugPrint('Firebase başlatılamadı, çevrimdışı mod: $e');
+    debugPrint('Supabase başlatılamadı, çevrimdışı mod: $e');
     return const AppServices.offline();
   }
+  final client = Supabase.instance.client;
   return AppServices(
-    auth: FirebaseAuthService(),
-    db: FirebaseFirestore.instance,
+    SupabaseBackend(
+      client,
+      // Google'dan sonra uygulamanın kendi adresine dönülür.
+      signInWithGoogle: () => client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: '${Uri.base.origin}/',
+        // Ortak bilgisayarda hangi hesabın kullanılacağı her seferinde sorulur.
+        queryParams: const {'prompt': 'select_account'},
+      ),
+    ),
   );
 }
 
@@ -77,13 +58,8 @@ class LearnEnglishApp extends StatelessWidget {
     return MaterialApp(
       title: 'İngilizce Öğren',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.indigo)),
-      darkTheme: ThemeData(
-        colorScheme: .fromSeed(
-          seedColor: Colors.indigo,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: buildStudentTheme(Brightness.light),
+      darkTheme: buildStudentTheme(Brightness.dark),
       home: auth == null
           ? HomeShell(services: services)
           : AuthGate(services: services, auth: auth),
@@ -117,12 +93,112 @@ class _AuthGateState extends State<AuthGate> {
         }
         final user = snapshot.data;
         if (user == null) return LoginScreen(auth: widget.auth);
-        return HomeShell(
+        return ClassGate(
           key: ValueKey(user.uid),
           services: widget.services,
           user: user,
         );
       },
+    );
+  }
+}
+
+/// Öğrenci bir sınıfa katılmadan uygulamaya giremez: önce sınıf kodu ekranı.
+/// Öğretmen ve adminler sınıfsız da girer.
+class ClassGate extends StatefulWidget {
+  const ClassGate({super.key, required this.services, required this.user});
+
+  final AppServices services;
+  final AppUser user;
+
+  @override
+  State<ClassGate> createState() => _ClassGateState();
+}
+
+class _ClassGateState extends State<ClassGate> {
+  late final AccountRepository _account = widget.services.account!;
+  // Rol okunamazsa öğrenci sayılır (sınıf kodu istenir).
+  late final Stream<Role> _role = _account
+      .watchRole(widget.user.uid)
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleError: (_, _, sink) => sink.add(Role.student),
+        ),
+      );
+  late final Stream<UserProfile?> _profile = _account.watchProfile(
+    widget.user.uid,
+  );
+
+  static const _loading = Scaffold(
+    body: Center(child: CircularProgressIndicator()),
+  );
+
+  /// Profil satırı yoksa (ör. tablodan silindiyse) bir kez yeniden oluşturulur.
+  bool _repairStarted = false;
+  bool _repairFailed = false;
+
+  Future<void> _repairProfile() async {
+    _repairStarted = true;
+    try {
+      await _account.ensureProfile();
+    } catch (_) {
+      if (mounted) setState(() => _repairFailed = true);
+    }
+  }
+
+  Widget _problem(String message) => Scaffold(
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: widget.services.auth!.signOut,
+              icon: const Icon(Icons.logout),
+              label: const Text('Çıkış yap'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Role>(
+      stream: _role,
+      builder: (context, roleSnap) => StreamBuilder<UserProfile?>(
+        stream: _profile,
+        builder: (context, profileSnap) {
+          final role = roleSnap.data;
+          final profile = profileSnap.data;
+          if (role == null) return _loading;
+          if (!role.isStaff) {
+            if (profileSnap.hasError || _repairFailed) {
+              return _problem('Profil yüklenemedi. Sayfayı yenile.');
+            }
+            if (profile == null) {
+              // Akış "profil yok" dediyse profili yeniden oluştur.
+              if (profileSnap.connectionState == ConnectionState.active &&
+                  !_repairStarted) {
+                _repairProfile();
+              }
+              return _loading;
+            }
+            if (profile.classId == null) {
+              return JoinClassScreen(
+                user: widget.user,
+                auth: widget.services.auth!,
+                account: _account,
+              );
+            }
+          }
+          return HomeShell(services: widget.services, user: widget.user);
+        },
+      ),
     );
   }
 }
@@ -140,8 +216,8 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-/// Cihazda saklanan kelime listesinin sürümü (bkz. loadWordsCached).
-const _wordsVersionKey = 'wordsVersion';
+/// Cihazda saklanan kelime listesi ve sürümü (bkz. loadWordsCached).
+const _wordsCacheKey = 'wordsCache';
 
 class _HomeShellState extends State<HomeShell> {
   int _tab = 0;
@@ -168,15 +244,12 @@ class _HomeShellState extends State<HomeShell> {
     final user = widget.user;
     final account = widget.services.account;
     if (user != null && account != null) {
-      try {
-        await account.ensureProfile(uid: user.uid, email: user.email ?? '');
-      } catch (e) {
-        debugPrint('Profil oluşturulamadı: $e');
-      }
+      // Profil kayıtta veritabanında açılır.
       _profileSub = account.watchProfile(user.uid).listen((p) {
         // Sınıfa katılınca / ayrılınca görünen quizler de değişir.
-        if (mounted && p?.classId != _classId) {
-          setState(() => _classId = p?.classId);
+        if (mounted && p != null && p.classId != _classId) {
+          setState(() => _classId = p.classId);
+          _reloadQuizzes();
         }
       }, onError: (_) {});
     }
@@ -188,10 +261,11 @@ class _HomeShellState extends State<HomeShell> {
     if (content != null) {
       try {
         final prefs = await SharedPreferences.getInstance();
-        final result = await content.loadWordsCached(
-          syncedVersion: prefs.getInt(_wordsVersionKey),
+        final result = await loadWordsCached(
+          content,
+          read: () async => prefs.getString(_wordsCacheKey),
+          write: (s) => prefs.setString(_wordsCacheKey, s),
         );
-        await prefs.setInt(_wordsVersionKey, result.version);
         final loaded = result.words;
         // Sunucuda 2'den az kelime varsa (henüz eklenmediyse) örnek liste kullanılır.
         if (loaded.length >= 2) words = loaded;
@@ -212,6 +286,19 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  /// Öğrencinin görebildiği quizleri veritabanı süzer; sınıf değişince
+  /// yeniden okunur.
+  Future<void> _reloadQuizzes() async {
+    final content = widget.services.content;
+    if (content == null || _words == null) return;
+    try {
+      final quizzes = await content.loadPublishedQuizzes();
+      if (mounted) setState(() => _quizzes = quizzes);
+    } catch (e) {
+      debugPrint('Quizler yüklenemedi: $e');
+    }
+  }
+
   void _onQuizFinished(QuizOutcome outcome, QuizDef? quiz) {
     final user = widget.user;
     final progress = widget.services.progress;
@@ -224,7 +311,6 @@ class _HomeShellState extends State<HomeShell> {
           wrongWords: outcome.wrongWords,
           quizId: quiz?.id,
           quizTitle: quiz?.title,
-          classId: _classId,
         )
         .catchError((Object e) {
           debugPrint('Quiz sonucu kaydedilemedi: $e');
@@ -273,23 +359,24 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       body: IndexedStack(index: _tab, children: pages),
       bottomNavigationBar: NavigationBar(
+        height: 72,
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
           const NavigationDestination(
             icon: Icon(Icons.style_outlined),
-            selectedIcon: Icon(Icons.style),
+            selectedIcon: Icon(Icons.style, color: AppColors.violet),
             label: 'Kartlar',
           ),
           const NavigationDestination(
             icon: Icon(Icons.quiz_outlined),
-            selectedIcon: Icon(Icons.quiz),
+            selectedIcon: Icon(Icons.quiz, color: AppColors.pink),
             label: 'Quiz',
           ),
           if (showProfile)
             const NavigationDestination(
               icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
+              selectedIcon: Icon(Icons.person, color: AppColors.orange),
               label: 'Profil',
             ),
         ],

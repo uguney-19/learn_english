@@ -1,89 +1,79 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
-import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:learn_core/learn_core.dart';
+import 'package:learn_core/testing.dart';
 import 'package:learn_english_admin/main.dart';
 import 'package:learn_english_admin/pages/dashboard_page.dart';
 import 'package:learn_english_admin/pages/quizzes_page.dart';
 import 'package:learn_english_admin/pages/words_page.dart';
 import 'package:learn_english_admin/session.dart';
 import 'package:learn_english_admin/theme.dart';
-import 'package:learn_english_admin/widgets/common.dart';
 import 'package:material_ui/material_ui.dart';
 
-Future<FakeFirebaseFirestore> _seed() async {
-  final db = FakeFirebaseFirestore();
-  await db.doc('roles/admin1').set({'role': 'admin'});
-  await db.doc('roles/t1').set({'role': 'teacher'});
-  await db.doc('users/admin1').set({
-    'email': 'admin@okul.com',
-    'displayName': 'Müdür',
-  });
-  await db.doc('users/t1').set({
-    'email': 'ogretmen@okul.com',
-    'displayName': 'Ayşe Hoca',
-  });
-  await db.doc('users/s1').set({
-    'email': 'ali@okul.com',
-    'displayName': 'Ali',
-    'classId': 'C1',
-  });
-  await db.doc('users/s2').set({
-    'email': 'veli@okul.com',
-    'displayName': 'Veli',
-    'classId': 'C1',
-  });
-  await db.doc('users/s3').set({'email': 'can@okul.com', 'displayName': ''});
-  await db.doc('classes/C1').set({'name': '5-A', 'teacherId': 't1'});
-  for (final (i, w) in [
-    ('cat', 'kedi', 'A1'),
-    ('dog', 'köpek', 'A1'),
-    ('bird', 'kuş', 'A2'),
-  ].indexed) {
-    await db.doc('words/w$i').set({
-      'english': w.$1,
-      'turkish': w.$2,
-      'level': w.$3,
-      'category': 'Hayvanlar',
-      'createdBy': 't1',
-    });
-  }
-  await db.doc('quizzes/q1').set({
-    'title': 'Hayvanlar',
-    'wordIds': ['w0', 'w1'],
-    'published': true,
-    'createdBy': 't1',
-  });
+/// Admin, öğretmen (sınıfı C1 = 5-A), üç öğrenci, üç kelime (kimlikleri
+/// 1, 2, 3: cat, dog, bird), bir quiz ve üç sonuç.
+MemoryBackend _seed() {
+  final b = MemoryBackend();
+  b.addUser(
+    'admin@okul.com',
+    uid: 'admin1',
+    role: Role.admin,
+    displayName: 'Müdür',
+  );
+  b.addUser(
+    'ogretmen@okul.com',
+    uid: 't1',
+    role: Role.teacher,
+    displayName: 'Ayşe Hoca',
+  );
+  b.addClass('C1', '5-A', teacherId: 't1');
+  b.addUser('ali@okul.com', uid: 's1', displayName: 'Ali', classId: 'C1');
+  b.addUser('veli@okul.com', uid: 's2', displayName: 'Veli', classId: 'C1');
+  b.addUser('can@okul.com', uid: 's3');
+  b.addWords(const [
+    Word(english: 'cat', turkish: 'kedi', level: 'A1', category: 'Hayvanlar'),
+    Word(english: 'dog', turkish: 'köpek', level: 'A1', category: 'Hayvanlar'),
+    Word(english: 'bird', turkish: 'kuş', level: 'A2', category: 'Hayvanlar'),
+  ], createdBy: 't1');
+  b.addQuiz(
+    const QuizDef(
+      title: 'Hayvanlar',
+      wordIds: ['1', '2'],
+      published: true,
+      createdBy: 't1',
+    ),
+  );
   final now = DateTime.now();
-  Timestamp at(int daysAgo) =>
-      Timestamp.fromDate(now.subtract(Duration(days: daysAgo)));
-  await db.collection('users/s1/quizResults').add({
-    'score': 8,
-    'total': 10,
-    'createdAt': at(0),
-    'classId': 'C1',
-    'wrongWords': ['cat', 'dog'],
-  });
-  await db.collection('users/s2/quizResults').add({
-    'score': 4,
-    'total': 10,
-    'createdAt': at(1),
-    'classId': 'C1',
-    'wrongWords': ['cat'],
-  });
-  await db.collection('users/s3/quizResults').add({
-    'score': 3,
-    'total': 5,
-    'createdAt': at(2),
-  });
-  return db;
+  DateTime at(int daysAgo) => now.subtract(Duration(days: daysAgo));
+  b.results.addAll([
+    QuizResult(uid: 's3', score: 3, total: 5, createdAt: at(2)),
+    QuizResult(
+      uid: 's2',
+      score: 4,
+      total: 10,
+      createdAt: at(1),
+      classId: 'C1',
+      wrongWords: const ['cat'],
+    ),
+    QuizResult(
+      uid: 's1',
+      score: 8,
+      total: 10,
+      createdAt: at(0),
+      classId: 'C1',
+      wrongWords: const ['cat', 'dog'],
+    ),
+  ]);
+  return b;
 }
 
-MockFirebaseAuth _auth(String uid, String email) => MockFirebaseAuth(
-  signedIn: true,
-  mockUser: MockUser(uid: uid, email: email),
-);
+/// [email] hesabıyla giriş yapılmış panel.
+AdminApp _app(MemoryBackend b, String email) {
+  b.auth.signInAs(email);
+  return AdminApp(backend: b);
+}
+
+QuizDef _quiz(MemoryBackend b, String title) =>
+    b.quizzes.values.singleWhere((q) => q.title == title);
 
 Future<void> _pump(WidgetTester tester, Widget app) async {
   tester.view.physicalSize = const Size(1600, 1100);
@@ -106,26 +96,19 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 }
 
 void main() {
-  test('kota dolunca anlaşılır hata mesajı', () {
+  test('veritabanı hataları Türkçe', () {
     expect(
-      firestoreErrorMessage(
-        FirebaseException(
-          plugin: 'cloud_firestore',
-          code: 'resource-exhausted',
-        ),
-      ),
-      contains('günlük kullanım kotası doldu'),
+      dbErrorMessage(const AppFailure('Bu kayıt zaten var.')),
+      'Bu kayıt zaten var.',
     );
+    expect(dbErrorMessage(Exception('x')), contains('İnternet'));
   });
 
   testWidgets('sayfa değiştirip geri dönünce sayfa yeniden kurulmaz', (
     tester,
   ) async {
-    final db = await _seed();
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('admin1', 'admin@okul.com'), db: db),
-    );
+    final b = _seed();
+    await _pump(tester, _app(b, 'admin@okul.com'));
     await _tap(tester, _nav('Kelimeler'));
     final state = tester.state(find.byType(WordsPage));
     await _tap(tester, _nav('Quizler'));
@@ -135,66 +118,39 @@ void main() {
   });
 
   testWidgets('giriş yapılmamışsa giriş sayfası', (tester) async {
-    await _pump(
-      tester,
-      AdminApp(auth: MockFirebaseAuth(), db: FakeFirebaseFirestore()),
-    );
+    await _pump(tester, AdminApp(backend: MemoryBackend()));
     expect(find.text('Yönetim Paneli'), findsOneWidget);
   });
 
-  testWidgets('öğretmen kaydında şifre iki kez istenir ve eşleşmeli', (
-    tester,
-  ) async {
-    final auth = MockFirebaseAuth();
-    await _pump(tester, AdminApp(auth: auth, db: FakeFirebaseFirestore()));
-    expect(find.text('Şifre (tekrar)'), findsNothing); // girişte yok
+  testWidgets(
+    'yeni öğretmen Google ile girer; rol verilene kadar panel kapalı',
+    (tester) async {
+      final b = MemoryBackend()..googleAccount = 'yeni@okul.com';
+      await _pump(tester, AdminApp(backend: b));
+      await _tap(tester, find.text('Google ile giriş yap'));
+      expect(find.text('Bu panele erişim yetkin yok'), findsOneWidget);
+      expect(b.profiles.values.single.email, 'yeni@okul.com');
 
-    await _tap(tester, find.text('Öğretmen hesabın yok mu? Oluştur'));
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'E-posta'),
-      'yeni@okul.com',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Şifre'),
-      'sifre123',
-    );
-    await _tap(tester, find.text('Hesap oluştur').last);
-    expect(find.text('Şifreyi tekrar yaz.'), findsOneWidget);
+      // Admin rol verince panel kendiliğinden açılır.
+      final uid = b.accounts['yeni@okul.com']!;
+      b.roles[uid] = Role.teacher;
+      await b.account.setDisplayName(uid, 'Yeni Hoca'); // değişiklik bildirimi
+      await tester.pumpAndSettle();
+      expect(find.text('Bu panele erişim yetkin yok'), findsNothing);
+    },
+  );
 
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Şifre (tekrar)'),
-      'sifre124',
-    );
-    await _tap(tester, find.text('Hesap oluştur').last);
-    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
-    expect(auth.currentUser, isNull);
-
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Şifre (tekrar)'),
-      'sifre123',
-    );
-    await _tap(tester, find.text('Hesap oluştur').last);
-    expect(find.text('Şifreler aynı değil.'), findsNothing);
-    expect(auth.currentUser?.email, 'yeni@okul.com');
-  });
-
-  testWidgets('öğrenci hesabı panele giremez; profil belgesi oluşturulur', (
-    tester,
-  ) async {
-    final db = FakeFirebaseFirestore();
-    await _pump(tester, AdminApp(auth: _auth('s9', 'ogr@okul.com'), db: db));
+  testWidgets('öğrenci hesabı panele giremez', (tester) async {
+    final b = MemoryBackend()..addUser('ogr@okul.com');
+    await _pump(tester, _app(b, 'ogr@okul.com'));
     expect(find.text('Bu panele erişim yetkin yok'), findsOneWidget);
-    expect((await db.doc('users/s9').get()).data()?['email'], 'ogr@okul.com');
   });
 
   testWidgets(
     'admin: dashboard tüm okulun sayılarını ve grafiklerini gösterir',
     (tester) async {
-      final db = await _seed();
-      await _pump(
-        tester,
-        AdminApp(auth: _auth('admin1', 'admin@okul.com'), db: db),
-      );
+      final b = _seed();
+      await _pump(tester, _app(b, 'admin@okul.com'));
 
       expect(find.text('Genel Bakış'), findsWidgets);
       expect(find.text('Kullanıcılar'), findsOneWidget); // yalnız admin
@@ -214,11 +170,8 @@ void main() {
   testWidgets(
     'öğretmen: dashboard yalnız kendi sınıfını gösterir; Kullanıcılar menüsü yok',
     (tester) async {
-      final db = await _seed();
-      await _pump(
-        tester,
-        AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
-      );
+      final b = _seed();
+      await _pump(tester, _app(b, 'ogretmen@okul.com'));
 
       expect(find.text('Sınıfının son 14 günü'), findsOneWidget);
       expect(find.text('Kullanıcılar'), findsNothing);
@@ -228,20 +181,16 @@ void main() {
   );
 
   testWidgets('öğretmenin sınıfı yoksa sınıf açması istenir', (tester) async {
-    final db = FakeFirebaseFirestore();
-    await db.doc('roles/t2').set({'role': 'teacher'});
-    await _pump(tester, AdminApp(auth: _auth('t2', 'yeni@okul.com'), db: db));
+    final b = MemoryBackend()..addUser('yeni@okul.com', role: Role.teacher);
+    await _pump(tester, _app(b, 'yeni@okul.com'));
     expect(find.textContaining('Henüz sınıfın yok'), findsOneWidget);
   });
 
   testWidgets('kelime ekler; aynı kelimeyi ikinci kez eklemeye izin vermez', (
     tester,
   ) async {
-    final db = await _seed();
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
-    );
+    final b = _seed();
+    await _pump(tester, _app(b, 'ogretmen@okul.com'));
     await _tap(tester, _nav('Kelimeler'));
     expect(find.text('3 kelime'), findsOneWidget);
 
@@ -267,25 +216,15 @@ void main() {
     );
     await _tap(tester, find.text('Kaydet'));
     expect(find.text('4 kelime'), findsOneWidget);
-    final added =
-        (await db
-                .collection('words')
-                .where('english', isEqualTo: 'horse')
-                .get())
-            .docs
-            .single
-            .data();
-    expect(added['createdBy'], 't1');
+    final added = b.words.values.singleWhere((w) => w.english == 'horse');
+    expect(added.createdBy, 't1');
   });
 
   testWidgets('CSV yapıştırınca önizler; yalnız yeni kelimeleri içe aktarır', (
     tester,
   ) async {
-    final db = await _seed();
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('admin1', 'admin@okul.com'), db: db),
-    );
+    final b = _seed();
+    await _pump(tester, _app(b, 'admin@okul.com'));
     await _tap(tester, _nav('Kelimeler'));
     await _tap(tester, find.text('CSV içe aktar').first);
 
@@ -308,11 +247,8 @@ void main() {
   testWidgets('quiz oluşturur: en az 2 kelime ister, kaydedince listeler', (
     tester,
   ) async {
-    final db = await _seed();
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
-    );
+    final b = _seed();
+    await _pump(tester, _app(b, 'ogretmen@okul.com'));
     await _tap(tester, _nav('Quizler'));
     expect(find.text('Yayında'), findsOneWidget);
 
@@ -330,51 +266,41 @@ void main() {
     await _tap(tester, find.widgetWithText(FilterChip, 'C1'));
     await _tap(tester, find.widgetWithText(FilterChip, 'A1'));
     // Yalnızca öğretmenin kendi sınıfı seçilebilir.
-    expect(find.widgetWithText(FilterChip, '5-A'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(FilterChip, '5-A'));
+    // Sınıf etiketinde açan öğretmen de yazar.
+    expect(find.widgetWithText(FilterChip, '5-A / Ayşe Hoca'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilterChip, '5-A / Ayşe Hoca'));
     await _tap(tester, find.text('Kaydet'));
     expect(find.text('Kuşlar ve köpekler'), findsOneWidget);
     expect(find.text('Taslak'), findsOneWidget);
-    expect(find.text('5-A'), findsOneWidget); // yeni quizin kartında
+    expect(
+      find.text('5-A / Ayşe Hoca'),
+      findsOneWidget,
+    ); // yeni quizin kartında
     expect(find.text('Tüm öğrenciler'), findsOneWidget); // eski quiz
 
-    final saved =
-        (await db
-                .collection('quizzes')
-                .where('title', isEqualTo: 'Kuşlar ve köpekler')
-                .get())
-            .docs
-            .single
-            .data();
-    expect(saved['wordIds'], ['w2', 'w1']); // kelime listesi sırası: bird, dog
-    expect(saved['published'], false);
-    expect(saved['createdBy'], 't1');
-    expect(saved['classIds'], ['C1']);
-    expect(saved['levels'], ['A1', 'C1']);
-    expect(saved['level'], 'A1');
+    final saved = _quiz(b, 'Kuşlar ve köpekler');
+    expect(saved.wordIds, ['3', '2']); // kelime listesi sırası: bird, dog
+    expect(saved.published, false);
+    expect(saved.createdBy, 't1');
+    expect(saved.classIds, ['C1']);
+    expect(saved.levels, ['A1', 'C1']);
     expect(find.text('A1, C1'), findsOneWidget); // kartta
   });
 
   testWidgets('quiz penceresinde kategoriye göre süzüp hepsini seçer', (
     tester,
   ) async {
-    final db = await _seed();
-    for (final (id, en, tr) in [
-      ('f1', 'apple', 'elma'),
-      ('f2', 'bread', 'ekmek'),
-    ]) {
-      await db.doc('words/$id').set({
-        'english': en,
-        'turkish': tr,
-        'level': 'A1',
-        'category': 'Yiyecek',
-        'createdBy': 't1',
-      });
-    }
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
-    );
+    final b = _seed();
+    final food = b.addWords(const [
+      Word(english: 'apple', turkish: 'elma', level: 'A1', category: 'Yiyecek'),
+      Word(
+        english: 'bread',
+        turkish: 'ekmek',
+        level: 'A1',
+        category: 'Yiyecek',
+      ),
+    ], createdBy: 't1');
+    await _pump(tester, _app(b, 'ogretmen@okul.com'));
     await _tap(tester, _nav('Quizler'));
     await _tap(tester, find.text('Quiz oluştur'));
     await tester.enterText(
@@ -402,34 +328,23 @@ void main() {
     expect(find.text('2 seçili'), findsOneWidget);
     await _tap(tester, find.text('Kaydet'));
 
-    final saved =
-        (await db
-                .collection('quizzes')
-                .where('title', isEqualTo: 'Yiyecekler')
-                .get())
-            .docs
-            .single
-            .data();
-    expect(saved['wordIds'], ['f1', 'f2']);
+    expect(_quiz(b, 'Yiyecekler').wordIds, food);
   });
 
   testWidgets('quiz penceresinde istenen sayıda rastgele kelime seçer', (
     tester,
   ) async {
-    final db = await _seed();
-    for (var i = 0; i < 4; i++) {
-      await db.doc('words/x$i').set({
-        'english': 'word$i',
-        'turkish': 'kelime$i',
-        'level': 'B1',
-        'category': 'Fiiller',
-        'createdBy': 't1',
-      });
-    }
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
-    );
+    final b = _seed();
+    final verbs = b.addWords([
+      for (var i = 0; i < 4; i++)
+        Word(
+          english: 'word$i',
+          turkish: 'kelime$i',
+          level: 'B1',
+          category: 'Fiiller',
+        ),
+    ], createdBy: 't1');
+    await _pump(tester, _app(b, 'ogretmen@okul.com'));
     await _tap(tester, _nav('Quizler'));
     await _tap(tester, find.text('Quiz oluştur'));
     await tester.enterText(
@@ -463,17 +378,9 @@ void main() {
     await _tap(tester, find.text('Rastgele seç'));
     await _tap(tester, find.text('Kaydet'));
 
-    final saved =
-        (await db
-                .collection('quizzes')
-                .where('title', isEqualTo: 'Rastgele fiiller')
-                .get())
-            .docs
-            .single
-            .data();
-    final ids = (saved['wordIds'] as List).cast<String>();
+    final ids = _quiz(b, 'Rastgele fiiller').wordIds;
     expect(ids, hasLength(2));
-    expect(ids.every((id) => id.startsWith('x')), isTrue); // yalnız B1
+    expect(ids.every(verbs.contains), isTrue); // yalnız B1
   });
 
   testWidgets('telefonda quiz penceresi tam ekran açılır ve taşmaz', (
@@ -544,33 +451,25 @@ void main() {
   });
 
   testWidgets('sınıf açar ve katılma kodunu gösterir', (tester) async {
-    final db = await _seed();
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
-    );
+    final b = _seed();
+    await _pump(tester, _app(b, 'ogretmen@okul.com'));
     await _tap(tester, _nav('Sınıflar'));
     expect(find.text('5-A'), findsOneWidget);
     expect(find.text('2 öğrenci'), findsOneWidget);
+    expect(find.text('Ayşe Hoca (sen)'), findsOneWidget); // açan öğretmen
 
     await _tap(tester, find.text('Sınıf aç'));
     await tester.enterText(find.widgetWithText(TextField, 'Sınıf adı'), '6-B');
     await _tap(tester, find.text('Aç'));
 
-    final created =
-        (await db.collection('classes').where('name', isEqualTo: '6-B').get())
-            .docs
-            .single;
-    expect(created.data()['teacherId'], 't1');
+    final created = b.classes.values.singleWhere((c) => c.name == '6-B');
+    expect(created.teacherId, 't1');
     expect(find.text(created.id), findsOneWidget);
   });
 
   testWidgets('öğrenciler tablosu ve öğrenci ayrıntısı', (tester) async {
-    final db = await _seed();
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('t1', 'ogretmen@okul.com'), db: db),
-    );
+    final b = _seed();
+    await _pump(tester, _app(b, 'ogretmen@okul.com'));
     await _tap(tester, _nav('Öğrenciler'));
     expect(find.text('Ali'), findsOneWidget);
     expect(find.text('Veli'), findsOneWidget);
@@ -584,11 +483,8 @@ void main() {
   testWidgets('admin rol değiştirir; kendi rolünü değiştiremez', (
     tester,
   ) async {
-    final db = await _seed();
-    await _pump(
-      tester,
-      AdminApp(auth: _auth('admin1', 'admin@okul.com'), db: db),
-    );
+    final b = _seed();
+    await _pump(tester, _app(b, 'admin@okul.com'));
     await _tap(tester, _nav('Kullanıcılar'));
     expect(find.text('Admin (sen)'), findsOneWidget);
 
@@ -600,11 +496,19 @@ void main() {
     await tester.pumpAndSettle();
     await _tap(tester, find.byType(DropdownButton<Role>));
     await _tap(tester, find.text('Öğretmen').last);
-    expect((await db.doc('roles/s3').get()).data()?['role'], 'teacher');
+    expect(b.roles['s3'], Role.teacher);
+  });
+
+  testWidgets('admin sınıf kartlarında açan öğretmeni görür', (tester) async {
+    final b = _seed()..addClass('D2D2D2', '7-C', teacherId: 'admin1');
+    await _pump(tester, _app(b, 'admin@okul.com'));
+    await _tap(tester, _nav('Sınıflar'));
+    expect(find.widgetWithText(Chip, 'Ayşe Hoca'), findsOneWidget);
+    expect(find.widgetWithText(Chip, 'Müdür (sen)'), findsOneWidget);
   });
 
   testWidgets('dashboard grafikleri koyu temada da çizilir', (tester) async {
-    final db = await _seed();
+    final b = _seed()..auth.signInAs('admin@okul.com');
     tester.view.physicalSize = const Size(1600, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -614,8 +518,7 @@ void main() {
         home: Scaffold(
           body: DashboardPage(
             session: AdminSession(
-              auth: _auth('admin1', 'admin@okul.com'),
-              db: db,
+              backend: b,
               uid: 'admin1',
               email: 'admin@okul.com',
               role: Role.admin,

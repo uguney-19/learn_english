@@ -150,10 +150,12 @@ class _ClassesPageState extends State<ClassesPage> {
                           key: ValueKey(c.id),
                           room: c,
                           session: s,
-                          teacher: s.isAdmin
-                              ? (users[c.teacherId]?.label ??
-                                    'Bilinmeyen öğretmen')
-                              : null,
+                          teacher:
+                              c.teacherName ??
+                              users[c.teacherId]?.label ??
+                              (c.teacherId == s.uid
+                                  ? s.email
+                                  : 'Bilinmeyen öğretmen'),
                           onRename: () => _rename(c),
                           onDelete: () => _delete(c),
                         ),
@@ -180,7 +182,7 @@ class _ClassCard extends StatefulWidget {
 
   final ClassRoom room;
   final AdminSession session;
-  final String? teacher;
+  final String teacher;
   final VoidCallback onRename;
   final VoidCallback onDelete;
 
@@ -228,8 +230,27 @@ class _ClassCardState extends State<_ClassCard> {
                 ),
               ],
             ),
-            if (widget.teacher != null)
-              Text('Öğretmen: ${widget.teacher}', style: text.bodySmall),
+            const SizedBox(height: 4),
+            // Sınıfı açan öğretmen, kartın etiketinde.
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Chip(
+                avatar: Icon(
+                  Icons.person_outline,
+                  size: 18,
+                  color: scheme.onTertiaryContainer,
+                ),
+                label: Text(
+                  room.teacherId == widget.session.uid
+                      ? '${widget.teacher} (sen)'
+                      : widget.teacher,
+                ),
+                labelStyle: TextStyle(color: scheme.onTertiaryContainer),
+                backgroundColor: scheme.tertiaryContainer,
+                side: BorderSide.none,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
             const SizedBox(height: 12),
             Text(
               'Katılma kodu',

@@ -1,6 +1,7 @@
 import 'package:learn_core/learn_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
 import '../widgets/flashcard.dart';
 import '../widgets/word_filter_bar.dart';
 
@@ -59,6 +60,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Kelime Kartları'),
+        toolbarHeight: 64,
         actions: [
           IconButton(
             tooltip: 'Karıştır',
@@ -83,11 +85,22 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
                   child: Center(child: Text('Bu filtreye uyan kelime yok.')),
                 )
               else ...[
-                LinearProgressIndicator(value: (_index + 1) / _words.length),
-                const SizedBox(height: 8),
-                Text(
-                  '${_index + 1} / ${_words.length}',
-                  style: Theme.of(context).textTheme.labelLarge,
+                Row(
+                  children: [
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        value: (_index + 1) / _words.length,
+                        minHeight: 10,
+                        color: AppColors.level(_words[_index].level),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '${_index + 1} / ${_words.length}',
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 Expanded(
@@ -119,6 +132,9 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.violet,
+                        ),
                         onPressed: isLast ? null : () => _go(1),
                         icon: const Icon(Icons.arrow_forward),
                         label: const Text('Sonraki'),

@@ -132,7 +132,9 @@ class _StudentsBodyState extends State<_StudentsBody> {
                         p.email.toLowerCase().contains(q)))
                   _StudentRow(p, byUid[p.uid] ?? const []),
             ];
-            final classNames = {for (final c in widget.classes) c.id: c.name};
+            final classNames = {
+              for (final c in widget.classes) c.id: classLabel(c),
+            };
 
             return PageBody(
               children: [
@@ -303,7 +305,10 @@ class _StudentDetailState extends State<_StudentDetail> {
                               label: 'Sınıfsız',
                             ),
                             for (final c in widget.classes)
-                              DropdownMenuEntry(value: c.id, label: c.name),
+                              DropdownMenuEntry(
+                                value: c.id,
+                                label: classLabel(c),
+                              ),
                           ],
                         ),
                       ],

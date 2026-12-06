@@ -1,5 +1,5 @@
 name: learn_core
-description: "learn_english öğrenci uygulaması ve admin paneli için ortak modeller ve Firestore servisleri."
+description: "learn_english öğrenci uygulaması ve admin paneli için ortak modeller ve Supabase servisleri."
 version: 0.0.1
 publish_to: none
 
@@ -8,7 +8,8 @@ environment:
   flutter: ">=1.17.0"
 
 dependencies:
-  cloud_firestore: ^7.2.0
+  supabase: ^2.16.5
+  material_ui: ^1.1.0
   flutter:
     sdk: flutter
 
@@ -16,7 +17,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  fake_cloud_firestore: ^4.5.0
+  http: ^1.6.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
