@@ -312,6 +312,23 @@ select test.eq($$select display_name from public.profiles where email = 'g@okul.
 select test.eq($$select length(display_name) from public.profiles where email = 'h@okul.com'$$, '60',
                'çok uzun ad kısaltılır');
 
+-- Profili silinen kullanıcı: ensure_profile() geri getirir, join_class() da.
+delete from public.profiles where email = 'g@okul.com';
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
+select test.eq('select count(*) from public.profiles where id = auth.uid()', '0', 'profil silinmiş');
+select test.ok('select public.ensure_profile()', 'ensure_profile çalışır');
+select test.eq('select display_name from public.profiles where id = auth.uid()', 'Ayşe Yılmaz',
+               'silinen profil Google adıyla geri gelir');
+select test.ok('select public.ensure_profile()', 'ensure_profile ikinci kez de sorunsuz');
+reset role;
+delete from public.profiles where email = 'g@okul.com';
+set role authenticated;
+select test.ok($$select public.join_class('bbbbbb')$$, 'profili olmayan öğrenci sınıfa katılır');
+select test.eq('select class_id from public.profiles where id = auth.uid()', 'BBBBBB',
+               'katılınca profil sınıfla oluşur');
+reset role;
+
 -- ---------------------------------------------------------------------------
 -- Özet
 -- ---------------------------------------------------------------------------

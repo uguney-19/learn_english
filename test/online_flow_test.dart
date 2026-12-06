@@ -101,6 +101,32 @@ void main() {
       expect(find.text('Kelime Kartları'), findsOneWidget);
     });
 
+    testWidgets('profili silinmiş öğrencinin profili yeniden açılır', (
+      tester,
+    ) async {
+      final b = seededBackend(signedIn: true)..profiles.remove(aliUid);
+      await _pumpApp(tester, b);
+      expect(b.profiles[aliUid]?.email, aliEmail);
+      expect(find.text('Sınıfına katıl'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Sınıf kodu'),
+        aliClass,
+      );
+      await _tapText(tester, 'Katıl');
+      expect(find.text('Kelime Kartları'), findsOneWidget);
+    });
+
+    testWidgets('profil yüklenemezse sonsuz beklemez, çıkış önerir', (
+      tester,
+    ) async {
+      final b = seededBackend(signedIn: true)..failingReads.add('profiles');
+      await _pumpApp(tester, b);
+      expect(find.text('Profil yüklenemedi. Sayfayı yenile.'), findsOneWidget);
+      await _tapText(tester, 'Çıkış yap');
+      expect(find.text('Hesabına giriş yap'), findsOneWidget);
+    });
+
     testWidgets('öğretmen ve admin sınıf kodu olmadan girer', (tester) async {
       final b = seededBackend()
         ..addUser('hoca@okul.com', role: Role.teacher)

@@ -411,6 +411,25 @@ class _MemoryAccount implements AccountRepository {
   }
 
   @override
+  Future<void> ensureProfile() async {
+    _b._read('profiles');
+    final uid = _b.auth.currentUser?.uid;
+    if (uid == null) throw const AppFailure('Giriş yapmalısın.');
+    if (_b.profiles.containsKey(uid)) return;
+    final email = _b.accounts.entries
+        .firstWhere((e) => e.value == uid, orElse: () => MapEntry('', uid))
+        .key;
+    _b.profiles[uid] = UserProfile(
+      uid: uid,
+      email: email,
+      displayName: '',
+      classId: null,
+      createdAt: _b._now(),
+    );
+    _b._changed();
+  }
+
+  @override
   Future<ClassRoom> joinClass({
     required String uid,
     required String code,
@@ -419,6 +438,7 @@ class _MemoryAccount implements AccountRepository {
     if (normalized.isEmpty) throw const AppFailure('Sınıf kodunu yaz.');
     final room = _b._classWithTeacher(normalized);
     if (room == null) throw const AppFailure('Bu kodla bir sınıf bulunamadı.');
+    await ensureProfile();
     _setClass(_b, uid, normalized);
     return room;
   }

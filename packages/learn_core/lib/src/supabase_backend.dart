@@ -336,6 +336,12 @@ class _SupabaseAccount implements AccountRepository {
   });
 
   @override
+  Future<void> ensureProfile() => _guard(() async {
+    await db.rpc<dynamic>('ensure_profile');
+    live.changed('profiles');
+  });
+
+  @override
   Future<ClassRoom> joinClass({required String uid, required String code}) =>
       _guard(() async {
         final normalized = code.trim().toUpperCase();

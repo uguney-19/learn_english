@@ -85,6 +85,10 @@ abstract interface class AccountRepository {
   Future<Role> loadRole(String uid);
   Future<ClassRoom?> loadClass(String classId);
 
+  /// Giriş yapan kullanıcının profili yoksa (ör. elle silindiyse) yeniden
+  /// oluşturur; profil varsa bir şey yapmaz.
+  Future<void> ensureProfile();
+
   /// Öğrenciyi katılma koduyla sınıfa ekler.
   Future<ClassRoom> joinClass({required String uid, required String code});
   Future<void> leaveClass(String uid);

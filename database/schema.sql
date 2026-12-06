@@ -608,6 +608,32 @@ create policy quiz_results_insert on public.quiz_results for insert to authentic
 -- 10. Uygulamanın çağıracağı fonksiyon (RPC)
 -- -----------------------------------------------------------------------------
 
+-- Giriş yapan kullanıcının profili yoksa (ör. tablodan elle silindiyse)
+-- auth.users'tan yeniden oluşturur. Uygulama profil bulamayınca çağırır.
+create or replace function public.ensure_profile()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Giriş yapmalısın.' using errcode = '42501';
+  end if;
+  insert into public.profiles (id, email, display_name)
+  select u.id,
+         coalesce(u.email, ''),
+         left(btrim(coalesce(u.raw_user_meta_data ->> 'full_name',
+                             u.raw_user_meta_data ->> 'name', '')), 60)
+    from auth.users u
+   where u.id = (select auth.uid())
+  on conflict (id) do nothing;
+end;
+$$;
+
+revoke execute on function public.ensure_profile() from public, anon;
+grant execute on function public.ensure_profile() to authenticated;
+
 -- Öğrenciyi katılma koduyla sınıfa ekler; sınıfın adını döner.
 create function public.join_class(p_code text)
 returns public.classes
@@ -625,6 +651,7 @@ begin
   if not found then
     raise exception 'Bu kodla bir sınıf bulunamadı.' using errcode = 'P0002';
   end if;
+  perform public.ensure_profile();
   update public.profiles set class_id = c.code where id = (select auth.uid());
   return c;
 end;

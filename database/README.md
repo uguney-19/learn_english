@@ -22,7 +22,7 @@ komutla ekleyin.
 
 ## Test
 
-Yerel bir PostgreSQL'e (Supabase gerekmez) kurup 96 RLS/kısıt testini çalıştırır:
+Yerel bir PostgreSQL'e (Supabase gerekmez) kurup 102 RLS/kısıt testini çalıştırır:
 
 ```bash
 PGHOST=localhost PGUSER=postgres database/test/run.sh

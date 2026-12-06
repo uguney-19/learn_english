@@ -133,6 +133,39 @@ class _ClassGateState extends State<ClassGate> {
     body: Center(child: CircularProgressIndicator()),
   );
 
+  /// Profil satırı yoksa (ör. tablodan silindiyse) bir kez yeniden oluşturulur.
+  bool _repairStarted = false;
+  bool _repairFailed = false;
+
+  Future<void> _repairProfile() async {
+    _repairStarted = true;
+    try {
+      await _account.ensureProfile();
+    } catch (_) {
+      if (mounted) setState(() => _repairFailed = true);
+    }
+  }
+
+  Widget _problem(String message) => Scaffold(
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: widget.services.auth!.signOut,
+              icon: const Icon(Icons.logout),
+              label: const Text('Çıkış yap'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<Role>(
@@ -144,14 +177,17 @@ class _ClassGateState extends State<ClassGate> {
           final profile = profileSnap.data;
           if (role == null) return _loading;
           if (!role.isStaff) {
-            if (profileSnap.hasError) {
-              return const Scaffold(
-                body: Center(
-                  child: Text('Profil yüklenemedi. Sayfayı yenile.'),
-                ),
-              );
+            if (profileSnap.hasError || _repairFailed) {
+              return _problem('Profil yüklenemedi. Sayfayı yenile.');
             }
-            if (profile == null) return _loading;
+            if (profile == null) {
+              // Akış "profil yok" dediyse profili yeniden oluştur.
+              if (profileSnap.connectionState == ConnectionState.active &&
+                  !_repairStarted) {
+                _repairProfile();
+              }
+              return _loading;
+            }
             if (profile.classId == null) {
               return JoinClassScreen(
                 user: widget.user,
