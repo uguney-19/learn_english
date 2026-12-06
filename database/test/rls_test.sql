@@ -231,6 +231,43 @@ select test.eq('select string_agg(title, ''|'' order by id) from public.quizzes'
 reset role;
 
 -- ---------------------------------------------------------------------------
+-- save_quiz: tek işlemde quiz + kelimeler + sınıflar
+-- ---------------------------------------------------------------------------
+set role authenticated;
+select set_config('request.jwt.claim.sub', :t1, false);
+select test.eq($$select public.save_quiz(null, 'RPC quiz', '', '{A2,A1}', true, array[(select id from public.words where english = 'cat'), (select id from public.words where english = 'sun'), (select id from public.words where english = 'cat')], '{AAAAAA}') is not null$$,
+               'true', 'öğretmen save_quiz ile quiz oluşturur');
+select test.eq($$select string_agg(w.english, ',' order by qw.position) from public.quiz_words qw
+                  join public.words w on w.id = qw.word_id
+                  where quiz_id = (select id from public.quizzes where title = 'RPC quiz')$$,
+               'cat,sun', 'save_quiz kelimeleri sırayla ve tekilleştirerek yazar');
+select test.denied($$select public.save_quiz(null, 'Tek', '', '{}', false, '{1}', '{}')$$,
+                   'save_quiz en az 2 kelime ister');
+select test.denied($$select public.save_quiz(3, 'Başkasının', '', '{}', true, array[(select id from public.words where english = 'cat'), (select id from public.words where english = 'sun')], '{}')$$,
+                   'save_quiz ile başkasının quizi düzenlenemez');
+select test.denied($$select public.save_quiz(null, 'Başka sınıf', '', '{}', true, array[(select id from public.words where english = 'cat'), (select id from public.words where english = 'sun')], '{BBBBBB}')$$,
+                   'save_quiz ile başkasının sınıfına atanamaz');
+select test.eq($$select count(*) from public.quizzes where title in ('Tek', 'Başka sınıf')$$, '0',
+               'başarısız save_quiz hiçbir şey bırakmaz');
+reset role;
+-- Admin, öğretmenin quizine başka bir sınıf ekler; öğretmen yine de düzenleyebilir.
+insert into public.quiz_classes
+  select id, 'BBBBBB' from public.quizzes where title = 'RPC quiz';
+set role authenticated;
+select set_config('request.jwt.claim.sub', :t1, false);
+select test.eq($$select public.save_quiz((select id from public.quizzes where title = 'RPC quiz'),
+                  'RPC quiz 2', 'açıklama', '{B1}', false, array[(select id from public.words where english = 'sun'), (select id from public.words where english = 'cat')], '{AAAAAA,BBBBBB}') is not null$$,
+               'true', 'öğretmen admin''in eklediği sınıfa dokunmadan quizini düzenler');
+select test.eq($$select string_agg(class_code, ',' order by class_code) from public.quiz_classes
+                  where quiz_id = (select id from public.quizzes where title = 'RPC quiz 2')$$,
+               'AAAAAA,BBBBBB', 'değişmeyen sınıf hedefleri korunur');
+select test.eq($$select string_agg(w.english, ',' order by qw.position) from public.quiz_words qw
+                  join public.words w on w.id = qw.word_id
+                  where quiz_id = (select id from public.quizzes where title = 'RPC quiz 2')$$,
+               'sun,cat', 'düzenlemede yeni kelime sırası yazılır');
+reset role;
+
+-- ---------------------------------------------------------------------------
 -- Admin
 -- ---------------------------------------------------------------------------
 set role authenticated;
