@@ -313,7 +313,7 @@ void main() {
       await _pumpApp(tester, b);
       await tester.tap(find.text('Profil'));
       await tester.pumpAndSettle();
-      expect(find.text('5-A'), findsOneWidget);
+      expect(find.text('5-A / Ayşe Hoca'), findsOneWidget);
       expect(find.text('Sınıf kodu: ABC234'), findsOneWidget);
 
       await _tapText(tester, 'Sınıf değiştir');

@@ -332,7 +332,23 @@ class _SupabaseAccount implements AccountRepository {
         .select(_classSelect)
         .eq('code', classId)
         .maybeSingle();
-    return row == null ? null : ClassRoom.fromRow(row);
+    if (row == null) return null;
+    final room = ClassRoom.fromRow(row);
+    if (room.teacherName != null) return room;
+    // Öğrenci öğretmenin profilini okuyamaz; kendi sınıfının öğretmen adını
+    // ayrı bir fonksiyondan alır.
+    final teacher = await db.rpc<dynamic>(
+      'my_class_teacher',
+      params: {'p_code': room.id},
+    );
+    if (teacher is! String || teacher.isEmpty) return room;
+    return ClassRoom(
+      id: room.id,
+      name: room.name,
+      teacherId: room.teacherId,
+      teacherName: teacher,
+      createdAt: room.createdAt,
+    );
   });
 
   @override

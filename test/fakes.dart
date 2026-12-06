@@ -48,6 +48,12 @@ MemoryBackend seededBackend({
 }) {
   final b = MemoryBackend();
   if (words.isNotEmpty) b.addWords(words);
+  b.addUser(
+    'ogretmen@okul.com',
+    uid: 't1',
+    role: Role.teacher,
+    displayName: 'Ayşe Hoca',
+  );
   b.addClass(aliClass, '5-A', teacherId: 't1');
   b.addUser(aliEmail, uid: aliUid, classId: inClass ? aliClass : null);
   if (signedIn) b.auth.signInAs(aliEmail);

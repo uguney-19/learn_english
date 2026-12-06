@@ -329,6 +329,28 @@ select test.eq('select class_id from public.profiles where id = auth.uid()', 'BB
                'katılınca profil sınıfla oluşur');
 reset role;
 
+-- Öğrenci kendi sınıfının öğretmen adını görür (e-postayı değil).
+-- (BBBBBB sınıfı yukarıda t1'e verildi.)
+update public.profiles set display_name = 'Mehmet Hoca'
+  where id = (select teacher_id from public.classes where code = 'BBBBBB');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
+select test.eq('select public.my_class_teacher(''bbbbbb'')', 'Mehmet Hoca', 'öğrenci sınıfının öğretmen adını görür');
+select test.eq('select coalesce(public.my_class_teacher(''AAAAAA''), ''-'')', '-',
+               'başka sınıfın öğretmen adı alınamaz');
+select test.eq('select count(*) from public.profiles where display_name = ''Mehmet Hoca''', '0',
+               'öğrenci öğretmenin profilini yine okuyamaz');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d2', false);
+select test.eq('select coalesce(public.my_class_teacher(''bbbbbb''), ''-'')', '-', 'sınıfı olmayan için null');
+reset role;
+update public.profiles set display_name = ''
+  where id = (select teacher_id from public.classes where code = 'BBBBBB');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
+select test.eq('select coalesce(public.my_class_teacher(''bbbbbb''), ''-'')', '-',
+               'öğretmenin adı boşsa null (e-posta sızmaz)');
+reset role;
+
 -- ---------------------------------------------------------------------------
 -- Özet
 -- ---------------------------------------------------------------------------

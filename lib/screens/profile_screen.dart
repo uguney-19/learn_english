@@ -315,7 +315,7 @@ class _ClassCardState extends State<_ClassCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    snap.data?.name ?? 'Sınıf',
+                    snap.data?.label ?? 'Sınıf',
                     style: text.titleMedium?.copyWith(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
