@@ -29,32 +29,16 @@ class AuthFailure implements Exception {
   String toString() => message;
 }
 
-/// E-posta/şifre ile kimlik doğrulama.
+/// Google hesabıyla kimlik doğrulama.
 abstract interface class AuthService {
   AppUser? get currentUser;
 
   /// Önce şimdiki kullanıcıyı, sonra her değişikliği verir.
   Stream<AppUser?> authStateChanges();
 
-  Future<void> signIn({required String email, required String password});
-
-  /// Hesap açar. E-posta onayı gerekiyorsa (oturum açılmadıysa) true döner.
-  Future<bool> register({required String email, required String password});
-
-  /// Şifre sıfırlama bağlantısı gönderir.
-  Future<void> sendPasswordReset(String email);
-
-  /// Kullanıcı şifre sıfırlama bağlantısıyla geldi; yeni şifre istenmeli.
-  bool get passwordRecoveryPending;
-
-  /// [passwordRecoveryPending] her değiştiğinde yeni değeri verir.
-  Stream<bool> passwordRecoveryChanges();
-
-  /// Giriş yapmış kullanıcının şifresini değiştirir (sıfırlamayı bitirir).
-  Future<void> updatePassword(String password);
-
-  /// Yeni şifre ekranından vazgeçildi.
-  void dismissPasswordRecovery();
+  /// Google giriş sayfasını açar. Web'de sayfa Google'a gidip geri döner;
+  /// oturum dönüşte [authStateChanges] ile gelir.
+  Future<void> signInWithGoogle();
 
   Future<void> signOut();
 }

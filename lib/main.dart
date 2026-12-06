@@ -1,11 +1,10 @@
 import 'dart:async';
 
 import 'package:learn_core/learn_core.dart';
-import 'package:learn_core/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
-    show AuthFlowType, FlutterAuthClientOptions, Supabase;
+    show GoTrueClientSignInProvider, OAuthProvider, Supabase;
 
 import 'data/sample_words.dart';
 import 'screens/flashcards_screen.dart';
@@ -23,24 +22,22 @@ Future<void> main() async {
 /// Supabase'i başlatır; ulaşılamazsa çevrimdışı moda geçer.
 Future<AppServices> initServices() async {
   try {
-    await Supabase.initialize(
-      url: kSupabaseUrl,
-      publishableKey: kSupabaseKey,
-      // E-postadaki onay/sıfırlama bağlantısı başka bir tarayıcıda açılsa da
-      // çalışsın (PKCE'de bağlantı yalnız isteğin yapıldığı tarayıcıda çalışır).
-      authOptions: const FlutterAuthClientOptions(
-        authFlowType: AuthFlowType.implicit,
-      ),
-    );
+    await Supabase.initialize(url: kSupabaseUrl, publishableKey: kSupabaseKey);
   } catch (e) {
     debugPrint('Supabase başlatılamadı, çevrimdışı mod: $e');
     return const AppServices.offline();
   }
+  final client = Supabase.instance.client;
   return AppServices(
     SupabaseBackend(
-      Supabase.instance.client,
-      // E-posta onayı ve şifre sıfırlama bağlantıları bu adrese döner.
-      redirectUrl: '${Uri.base.origin}/',
+      client,
+      // Google'dan sonra uygulamanın kendi adresine dönülür.
+      signInWithGoogle: () => client.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: '${Uri.base.origin}/',
+        // Ortak bilgisayarda hangi hesabın kullanılacağı her seferinde sorulur.
+        queryParams: const {'prompt': 'select_account'},
+      ),
     ),
   );
 }
@@ -68,10 +65,7 @@ class LearnEnglishApp extends StatelessWidget {
       ),
       home: auth == null
           ? HomeShell(services: services)
-          : PasswordRecoveryGate(
-              auth: auth,
-              child: AuthGate(services: services, auth: auth),
-            ),
+          : AuthGate(services: services, auth: auth),
     );
   }
 }

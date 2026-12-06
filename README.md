@@ -34,22 +34,31 @@ Sunucuya ulaşılamazsa öğrenci uygulaması giriş istemeden, örnek kelimeler
 
 Veritabanı şeması ve testleri `database/` içindedir (bkz. `database/README.md`).
 
-### Supabase panelinde bir kez yapılacaklar
+### Google ile giriş
 
-1. **Authentication → URL Configuration**: *Site URL* =
+Öğrenciler, öğretmenler ve adminler yalnızca Google hesabıyla girer; ilk girişte hesap ve
+profil (Google'daki ad-soyadla) kendiliğinden açılır. Şifre ve e-posta onayı yoktur, bu
+yüzden SMTP gerekmez. Kurulum (bir kez):
+
+1. **Google Cloud Console** (console.cloud.google.com) → proje seçin →
+   **Google Auth Platform**: *Branding* (uygulama adı, destek e-postası), *Audience*
+   (External, ardından **Publish app**), *Clients* → **Create client** → *Web application*:
+   - Authorized JavaScript origins: `https://learning-english-cb070-app.web.app`,
+     `https://learning-english-cb070.web.app`
+   - Authorized redirect URIs: `https://vrfyrojxelywlqkqlwna.supabase.co/auth/v1/callback`
+2. **Supabase → Authentication → Sign In / Providers → Google**: açın, Client ID ve
+   Client Secret'ı yapıştırın, kaydedin. Aynı sayfada **Email** sağlayıcısını kapatın.
+3. **Supabase → Authentication → URL Configuration**: *Site URL* =
    `https://learning-english-cb070-app.web.app`; *Redirect URLs* listesine
    `https://learning-english-cb070-app.web.app/**` ve `https://learning-english-cb070.web.app/**`.
-   (E-posta onayı ve şifre sıfırlama bağlantıları kullanıcıyı geldiği uygulamaya döndürür.)
-2. **Authentication → Emails → SMTP Settings**: kendi e-posta servisinizi bağlayın. Supabase'in
-   yerleşik e-postası yalnızca proje ekibinin adreslerine ve saatte birkaç e-posta gönderir.
-3. **Authentication → Providers → Email**: *Confirm email* açık; şifre en az 8 karakter,
-   küçük harf, büyük harf ve rakam (uygulamadaki kural `kPasswordRule` ile aynı olmalı).
+
+Not: Google girişi web sürümleri için ayarlıdır. Android/iOS/Windows derlemelerinde giriş
+için ayrıca uygulama içi bağlantı (deep link) ayarı gerekir.
 
 ### İlk admini atama
 
 Roller `user_roles` tablosundadır ve yalnızca bir admin değiştirebilir. İlk admini elle atayın:
-panelin giriş sayfasında **Oluştur** ile hesap açın, e-postadaki bağlantıyla onaylayın, sonra
-Supabase **SQL Editor**'da:
+panele Google hesabınızla bir kez girin, sonra Supabase **SQL Editor**'da:
 
 ```sql
 insert into public.user_roles (user_id, role)

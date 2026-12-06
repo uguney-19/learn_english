@@ -1,8 +1,7 @@
 import 'package:learn_core/learn_core.dart';
-import 'package:learn_core/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
-    show AuthFlowType, FlutterAuthClientOptions, Supabase;
+    show GoTrueClientSignInProvider, OAuthProvider, Supabase;
 
 import 'pages/login_page.dart';
 import 'pages/shell.dart';
@@ -13,15 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   String? setupError;
   try {
-    await Supabase.initialize(
-      url: kSupabaseUrl,
-      publishableKey: kSupabaseKey,
-      // E-postadaki onay/sıfırlama bağlantısı başka bir tarayıcıda açılsa da
-      // çalışsın (PKCE'de bağlantı yalnız isteğin yapıldığı tarayıcıda çalışır).
-      authOptions: const FlutterAuthClientOptions(
-        authFlowType: AuthFlowType.implicit,
-      ),
-    );
+    await Supabase.initialize(url: kSupabaseUrl, publishableKey: kSupabaseKey);
   } catch (e) {
     setupError = '$e';
   }
@@ -30,8 +21,13 @@ Future<void> main() async {
         ? AdminApp(
             backend: SupabaseBackend(
               Supabase.instance.client,
-              // E-posta onayı ve şifre sıfırlama bağlantıları panele döner.
-              redirectUrl: '${Uri.base.origin}/',
+              // Google'dan sonra panelin kendi adresine dönülür.
+              signInWithGoogle: () =>
+                  Supabase.instance.client.auth.signInWithOAuth(
+                    OAuthProvider.google,
+                    redirectTo: '${Uri.base.origin}/',
+                    queryParams: const {'prompt': 'select_account'},
+                  ),
             ),
           )
         : _SetupErrorApp(message: setupError),
@@ -50,10 +46,7 @@ class AdminApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      home: PasswordRecoveryGate(
-        auth: backend.auth,
-        child: AuthGate(backend: backend),
-      ),
+      home: AuthGate(backend: backend),
     );
   }
 }

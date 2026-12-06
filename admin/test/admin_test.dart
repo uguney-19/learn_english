@@ -122,78 +122,23 @@ void main() {
     expect(find.text('Yönetim Paneli'), findsOneWidget);
   });
 
-  testWidgets('öğretmen kaydı: şifre kuralı, iki kez şifre, e-posta onayı', (
-    tester,
-  ) async {
-    final b = MemoryBackend(requireEmailConfirmation: true);
-    await _pump(tester, AdminApp(backend: b));
-    expect(find.text('Şifre (tekrar)'), findsNothing); // girişte yok
+  testWidgets(
+    'yeni öğretmen Google ile girer; rol verilene kadar panel kapalı',
+    (tester) async {
+      final b = MemoryBackend()..googleAccount = 'yeni@okul.com';
+      await _pump(tester, AdminApp(backend: b));
+      await _tap(tester, find.text('Google ile giriş yap'));
+      expect(find.text('Bu panele erişim yetkin yok'), findsOneWidget);
+      expect(b.profiles.values.single.email, 'yeni@okul.com');
 
-    await _tap(tester, find.text('Öğretmen hesabın yok mu? Oluştur'));
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'E-posta'),
-      'yeni@okul.com',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Şifre'),
-      'sifre123',
-    );
-    await _tap(tester, find.text('Hesap oluştur').last);
-    expect(find.text('Şifrede en az bir büyük harf olmalı.'), findsOneWidget);
-    expect(find.text('Şifreyi tekrar yaz.'), findsOneWidget);
-
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Şifre'),
-      'Sifre1234',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Şifre (tekrar)'),
-      'Sifre1235',
-    );
-    await _tap(tester, find.text('Hesap oluştur').last);
-    expect(find.text('Şifreler aynı değil.'), findsOneWidget);
-    expect(b.accounts, isEmpty);
-
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Şifre (tekrar)'),
-      'Sifre1234',
-    );
-    await _tap(tester, find.text('Hesap oluştur').last);
-    expect(find.text('E-postanı onayla'), findsOneWidget);
-    expect(b.accounts.keys, ['yeni@okul.com']);
-
-    // Onaydan sonra giriş yapar; rolü olmadığı için panel kapalıdır.
-    b.confirmEmail('yeni@okul.com');
-    await _tap(tester, find.text('Giriş ekranına dön'));
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Şifre'),
-      'Sifre1234',
-    );
-    await _tap(tester, find.text('Giriş yap').last);
-    expect(find.text('Bu panele erişim yetkin yok'), findsOneWidget);
-  });
-
-  testWidgets('şifre sıfırlama bağlantısıyla gelince yeni şifre istenir', (
-    tester,
-  ) async {
-    final b = _seed();
-    await _pump(tester, AdminApp(backend: b));
-    b.auth.openRecoveryLink('ogretmen@okul.com');
-    await tester.pumpAndSettle();
-    expect(find.text('Yeni şifre belirle'), findsOneWidget);
-
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Yeni şifre'),
-      'YeniSifre9',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Yeni şifre (tekrar)'),
-      'YeniSifre9',
-    );
-    await _tap(tester, find.text('Şifreyi kaydet'));
-    expect(find.text('Genel Bakış'), findsWidgets);
-    expect(b.accounts['ogretmen@okul.com']!.password, 'YeniSifre9');
-  });
+      // Admin rol verince panel kendiliğinden açılır.
+      final uid = b.accounts['yeni@okul.com']!;
+      b.roles[uid] = Role.teacher;
+      await b.account.setDisplayName(uid, 'Yeni Hoca'); // değişiklik bildirimi
+      await tester.pumpAndSettle();
+      expect(find.text('Bu panele erişim yetkin yok'), findsNothing);
+    },
+  );
 
   testWidgets('öğrenci hesabı panele giremez', (tester) async {
     final b = MemoryBackend()..addUser('ogr@okul.com');

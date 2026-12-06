@@ -275,8 +275,14 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.profiles (id, email)
-  values (new.id, coalesce(new.email, ''))
+  -- Google ile girişte ad-soyad profile yazılır (öğretmen e-posta yerine adı görür).
+  insert into public.profiles (id, email, display_name)
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    left(btrim(coalesce(new.raw_user_meta_data ->> 'full_name',
+                        new.raw_user_meta_data ->> 'name', '')), 60)
+  )
   on conflict (id) do nothing;
   return new;
 end;

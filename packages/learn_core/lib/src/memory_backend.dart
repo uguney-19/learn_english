@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'auth_messages.dart';
 import 'models.dart';
 import 'repositories.dart';
 
@@ -12,8 +11,7 @@ import 'repositories.dart';
 /// kalması. Yetki kurallarının tamamı veritabanı testlerinde (database/test)
 /// denetlenir.
 class MemoryBackend implements Backend {
-  MemoryBackend({this.requireEmailConfirmation = false, Random? random})
-    : _random = random ?? Random(1) {
+  MemoryBackend({Random? random}) : _random = random ?? Random(1) {
     auth = MemoryAuth._(this);
     content = _MemoryContent(this);
     account = _MemoryAccount(this);
@@ -21,8 +19,6 @@ class MemoryBackend implements Backend {
     admin = _MemoryAdmin(this);
   }
 
-  /// true ise kayıt oturum açmaz; hesap [confirmEmail] ile onaylanır.
-  final bool requireEmailConfirmation;
   final Random _random;
 
   @override
@@ -37,7 +33,8 @@ class MemoryBackend implements Backend {
   late final AdminRepository admin;
 
   // ---- Tablolar ----
-  final accounts = <String, ({String uid, String password, bool confirmed})>{};
+  /// e-posta -> uid
+  final accounts = <String, String>{};
   final profiles = <String, UserProfile>{};
   final roles = <String, Role>{};
   final classes = <String, ClassRoom>{};
@@ -51,8 +48,9 @@ class MemoryBackend implements Backend {
   /// Okunurken hata verecek tablolar (ağ hatası benzetimi), ör. {'words'}.
   final failingReads = <String>{};
 
-  /// Şifre sıfırlama istenen e-postalar.
-  final resetRequests = <String>[];
+  /// "Google ile giriş yap"a basılınca seçilecek Google hesabı (e-posta);
+  /// null ise kullanıcı Google penceresini kapatmış sayılır.
+  String? googleAccount;
 
   final _changes = StreamController<void>.broadcast();
 
@@ -102,14 +100,13 @@ class MemoryBackend implements Backend {
   /// Onaylı bir hesap açar ve uid'ini döner.
   String addUser(
     String email, {
-    String password = 'Sifre123',
     Role role = Role.student,
     String displayName = '',
     String? classId,
     String? uid,
   }) {
     final id = uid ?? 'uid-$email';
-    accounts[email] = (uid: id, password: password, confirmed: true);
+    accounts[email] = id;
     profiles[id] = UserProfile(
       uid: id,
       email: email,
@@ -162,12 +159,6 @@ class MemoryBackend implements Backend {
     return id;
   }
 
-  /// Bekleyen hesabı e-postadaki bağlantıya tıklanmış gibi onaylar.
-  void confirmEmail(String email) {
-    final a = accounts[email]!;
-    accounts[email] = (uid: a.uid, password: a.password, confirmed: true);
-  }
-
   /// Sonuçlar (en yeni önce).
   List<QuizResult> get newestResults =>
       results.reversed.toList(growable: false);
@@ -179,8 +170,6 @@ class MemoryAuth implements AuthService {
   final MemoryBackend _b;
   AppUser? _current;
   final _users = StreamController<AppUser?>.broadcast();
-  var _recovery = false;
-  final _recoveryChanges = StreamController<bool>.broadcast();
 
   void _emit(AppUser? user) {
     _current = user;
@@ -188,22 +177,8 @@ class MemoryAuth implements AuthService {
   }
 
   /// Hesaba doğrudan giriş yapar (testte giriş ekranını atlamak için).
-  void signInAs(String email) {
-    final a = _b.accounts[email]!;
-    _emit(AppUser(uid: a.uid, email: email));
-  }
-
-  /// Şifre sıfırlama bağlantısıyla açılmış gibi: oturum açar, yeni şifre ister.
-  void openRecoveryLink(String email) {
-    signInAs(email);
-    _setRecovery(true);
-  }
-
-  void _setRecovery(bool v) {
-    if (_recovery == v) return;
-    _recovery = v;
-    _recoveryChanges.add(v);
-  }
+  void signInAs(String email) =>
+      _emit(AppUser(uid: _b.accounts[email]!, email: email));
 
   @override
   AppUser? get currentUser => _current;
@@ -214,70 +189,18 @@ class MemoryAuth implements AuthService {
     yield* _users.stream;
   }
 
+  /// [MemoryBackend.googleAccount] hesabıyla girer; hesap yoksa açar
+  /// (veritabanındaki gibi profili de oluşur).
   @override
-  Future<void> signIn({required String email, required String password}) async {
-    final a = _b.accounts[email.trim()];
-    if (a == null || a.password != password) {
-      throw AuthFailure(authErrorMessage('invalid_credentials'));
-    }
-    if (!a.confirmed) {
-      throw AuthFailure(authErrorMessage('email_not_confirmed'));
-    }
-    _emit(AppUser(uid: a.uid, email: email.trim()));
+  Future<void> signInWithGoogle() async {
+    final email = _b.googleAccount;
+    if (email == null) return;
+    if (!_b.accounts.containsKey(email)) _b.addUser(email);
+    signInAs(email);
   }
 
   @override
-  Future<bool> register({
-    required String email,
-    required String password,
-  }) async {
-    final e = email.trim();
-    if (_b.accounts.containsKey(e)) {
-      throw AuthFailure(authErrorMessage('user_already_exists'));
-    }
-    if (passwordProblem(password) != null) {
-      throw AuthFailure(authErrorMessage('weak_password'));
-    }
-    final uid = _b.addUser(e, password: password);
-    if (_b.requireEmailConfirmation) {
-      _b.accounts[e] = (uid: uid, password: password, confirmed: false);
-      return true;
-    }
-    _emit(AppUser(uid: uid, email: e));
-    return false;
-  }
-
-  @override
-  Future<void> sendPasswordReset(String email) async =>
-      _b.resetRequests.add(email.trim());
-
-  @override
-  bool get passwordRecoveryPending => _recovery;
-
-  @override
-  Stream<bool> passwordRecoveryChanges() => _recoveryChanges.stream;
-
-  @override
-  Future<void> updatePassword(String password) async {
-    final user = _current;
-    if (user == null) throw AuthFailure(authErrorMessage('session_not_found'));
-    if (passwordProblem(password) != null) {
-      throw AuthFailure(authErrorMessage('weak_password'));
-    }
-    final email = user.email!;
-    final a = _b.accounts[email]!;
-    _b.accounts[email] = (uid: a.uid, password: password, confirmed: true);
-    _setRecovery(false);
-  }
-
-  @override
-  void dismissPasswordRecovery() => _setRecovery(false);
-
-  @override
-  Future<void> signOut() async {
-    _setRecovery(false);
-    _emit(null);
-  }
+  Future<void> signOut() async => _emit(null);
 }
 
 class _MemoryContent implements ContentRepository {

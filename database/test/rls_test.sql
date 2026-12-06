@@ -73,6 +73,7 @@ insert into auth.users (id, email) values
 
 select test.eq('select count(*) from public.profiles', '6', 'yeni kullanıcıya profil otomatik açılır');
 
+
 insert into public.user_roles values (:admin1, 'admin'), (:t1, 'teacher'), (:t2, 'teacher');
 insert into public.classes (code, name, teacher_id) values
   ('AAAAAA', '5-A', :t1), ('BBBBBB', '6-B', :t2);
@@ -301,6 +302,15 @@ select test.eq('select coalesce(class_id, ''-'') from public.profiles where id =
                'sınıf silinince öğrenci sınıfsız kalır');
 select test.eq('select count(*) from public.quiz_results where user_id = ' || quote_literal(:s1), '2',
                'sınıf silinince sonuçlar kalır');
+
+-- Google ile gelen kullanıcının adı profile yazılır (60 karakterle sınırlı).
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-0000000000d1', 'g@okul.com', '{"full_name": "  Ayşe Yılmaz "}'),
+  ('00000000-0000-0000-0000-0000000000d2', 'h@okul.com', jsonb_build_object('name', repeat('x', 80)));
+select test.eq($$select display_name from public.profiles where email = 'g@okul.com'$$, 'Ayşe Yılmaz',
+               'Google adı profile yazılır');
+select test.eq($$select length(display_name) from public.profiles where email = 'h@okul.com'$$, '60',
+               'çok uzun ad kısaltılır');
 
 -- ---------------------------------------------------------------------------
 -- Özet

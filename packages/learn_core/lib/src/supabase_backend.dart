@@ -56,8 +56,12 @@ Map<String, dynamic> _wordRow(Word w) => {
 
 /// Supabase'e bağlı tüm servisler.
 class SupabaseBackend implements Backend {
-  SupabaseBackend(this.client, {String? redirectUrl})
-    : auth = SupabaseAuthService(client.auth, redirectUrl: redirectUrl) {
+  /// [signInWithGoogle] Google giriş sayfasını açar (uygulama, platformun
+  /// tarayıcı açma yöntemiyle verir; ör. supabase_flutter'ın signInWithOAuth'u).
+  SupabaseBackend(
+    this.client, {
+    required Future<void> Function() signInWithGoogle,
+  }) : auth = SupabaseAuthService(client.auth, signInWithGoogle) {
     final live = _Live(client);
     content = _SupabaseContent(client, live);
     account = _SupabaseAccount(client, live);
@@ -517,37 +521,12 @@ class _SupabaseAdmin implements AdminRepository {
   ], () => _results(uid: uid, classId: classId, limit: limit));
 }
 
-/// Supabase Auth ile e-posta/şifre girişi.
+/// Supabase Auth ile Google girişi.
 class SupabaseAuthService implements AuthService {
-  SupabaseAuthService(this._auth, {this.redirectUrl}) {
-    // Olaylar yeniden oynatılır; şifre sıfırlama bağlantısıyla açılış da
-    // burada yakalanır.
-    _sub = _auth.onAuthStateChange.listen((state) {
-      switch (state.event) {
-        case AuthChangeEvent.passwordRecovery:
-          _setRecovery(true);
-        case AuthChangeEvent.signedOut:
-          _setRecovery(false);
-        default:
-      }
-    }, onError: (_) {});
-  }
+  SupabaseAuthService(this._auth, this._openGoogle);
 
   final GoTrueClient _auth;
-
-  /// E-posta onayı ve şifre sıfırlama bağlantılarının döneceği adres
-  /// (web'de uygulamanın kendi adresi).
-  final String? redirectUrl;
-
-  StreamSubscription<AuthState>? _sub;
-  var _recovery = false;
-  final _recoveryChanges = StreamController<bool>.broadcast();
-
-  void _setRecovery(bool value) {
-    if (_recovery == value) return;
-    _recovery = value;
-    _recoveryChanges.add(value);
-  }
+  final Future<void> Function() _openGoogle;
 
   static AppUser? _user(User? u) =>
       u == null ? null : AppUser(uid: u.id, email: u.email);
@@ -570,70 +549,16 @@ class SupabaseAuthService implements AuthService {
   }
 
   @override
-  Future<void> signIn({required String email, required String password}) =>
-      _guardAuth(
-        () => _auth.signInWithPassword(email: email.trim(), password: password),
-      );
-
-  @override
-  Future<bool> register({
-    required String email,
-    required String password,
-  }) async {
-    final res = await _guardAuth(
-      () => _auth.signUp(
-        email: email.trim(),
-        password: password,
-        emailRedirectTo: redirectUrl,
-      ),
-    );
-    return res.session == null;
-  }
-
-  @override
-  Future<void> sendPasswordReset(String email) => _guardAuth(
-    () => _auth.resetPasswordForEmail(email.trim(), redirectTo: redirectUrl),
-  );
-
-  @override
-  bool get passwordRecoveryPending => _recovery;
-
-  @override
-  Stream<bool> passwordRecoveryChanges() => _recoveryChanges.stream;
-
-  @override
-  Future<void> updatePassword(String password) async {
-    await _guardAuth(
-      () => _auth.updateUser(UserAttributes(password: password)),
-    );
-    _setRecovery(false);
-  }
-
-  @override
-  void dismissPasswordRecovery() => _setRecovery(false);
-
-  @override
-  Future<void> signOut() => _auth.signOut();
-
-  /// Olay dinleyicisini kapatır.
-  Future<void> dispose() async {
-    await _sub?.cancel();
-    await _recoveryChanges.close();
-  }
-
-  static Future<T> _guardAuth<T>(Future<T> Function() action) async {
+  Future<void> signInWithGoogle() async {
     try {
-      return await action();
-    } on AuthRetryableFetchException {
-      throw AuthFailure(authErrorMessage('network'));
+      await _openGoogle();
     } on AuthException catch (e) {
-      throw AuthFailure(
-        authErrorMessage(e.code ?? (e.statusCode == null ? 'network' : '?')),
-      );
-    } on AuthFailure {
-      rethrow;
+      throw AuthFailure(authErrorMessage(e.code ?? 'network'));
     } catch (_) {
       throw AuthFailure(authErrorMessage('network'));
     }
   }
+
+  @override
+  Future<void> signOut() => _auth.signOut();
 }

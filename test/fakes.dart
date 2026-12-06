@@ -33,10 +33,9 @@ const testWords = [
   ),
 ];
 
-/// Öğrenci Ali'nin hesabı (şifre [aliPassword]).
+/// Öğrenci Ali'nin hesabı.
 const aliEmail = 'ali@okul.com';
 const aliUid = 'u1';
-const aliPassword = 'Gizli1234';
 
 /// Test kelimelerini (kimlikleri 1..4) ve Ali'nin hesabını içeren arka uç.
 MemoryBackend seededBackend({
@@ -46,7 +45,7 @@ MemoryBackend seededBackend({
 }) {
   final b = MemoryBackend();
   if (words.isNotEmpty) b.addWords(words);
-  b.addUser(aliEmail, password: aliPassword, uid: aliUid, classId: aliClass);
+  b.addUser(aliEmail, uid: aliUid, classId: aliClass);
   if (signedIn) b.auth.signInAs(aliEmail);
   return b;
 }

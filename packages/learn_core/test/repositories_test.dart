@@ -95,21 +95,8 @@ void main() {
   });
 
   group('mesajlar', () {
-    test('şifre kuralı', () {
-      expect(passwordProblem('Kisa1'), contains('8 karakter'));
-      expect(passwordProblem('sifre1234'), contains('büyük harf'));
-      expect(passwordProblem('SIFRE1234'), contains('küçük harf'));
-      expect(passwordProblem('SifreSifre'), contains('rakam'));
-      expect(passwordProblem('Sifre1234'), isNull);
-    });
-
     test('Supabase hata kodları Türkçe', () {
-      expect(
-        authErrorMessage('invalid_credentials'),
-        'E-posta veya şifre hatalı.',
-      );
-      expect(authErrorMessage('user_already_exists'), contains('zaten'));
-      expect(authErrorMessage('email_not_confirmed'), contains('onaylanmadı'));
+      expect(authErrorMessage('provider_disabled'), contains('Google'));
       expect(
         dbErrorMessage(
           const PostgrestException(
@@ -244,27 +231,21 @@ void main() {
       },
     );
 
-    test('kayıt: e-posta onayı istenirse oturum açılmaz', () async {
-      final b2 = MemoryBackend(requireEmailConfirmation: true);
-      expect(
-        await b2.auth.register(email: 'y@x.com', password: 'Sifre1234'),
-        isTrue,
-      );
+    test('Google ile ilk girişte hesap ve profil açılır', () async {
+      final b2 = MemoryBackend();
+      await b2.auth.signInWithGoogle(); // pencere kapatıldı
       expect(b2.auth.currentUser, isNull);
-      await expectLater(
-        b2.auth.signIn(email: 'y@x.com', password: 'Sifre1234'),
-        throwsA(isA<AuthFailure>()),
-      );
-      b2.confirmEmail('y@x.com');
-      await b2.auth.signIn(email: 'y@x.com', password: 'Sifre1234');
+      b2.googleAccount = 'y@x.com';
+      await b2.auth.signInWithGoogle();
       expect(b2.auth.currentUser!.email, 'y@x.com');
-      expect(b2.profiles[b2.auth.currentUser!.uid], isNotNull);
+      expect(b2.profiles[b2.auth.currentUser!.uid]!.email, 'y@x.com');
     });
   });
 
   group('SupabaseBackend (sahte HTTP)', () {
     late List<http.Request> requests;
     late SupabaseBackend backend;
+    var googleOpened = 0;
 
     SupabaseBackend make(http.Response Function(http.Request) handler) {
       requests = [];
@@ -283,7 +264,10 @@ void main() {
         }),
         authOptions: const AuthClientOptions(autoRefreshToken: false),
       );
-      return SupabaseBackend(client);
+      return SupabaseBackend(
+        client,
+        signInWithGoogle: () async => googleOpened++,
+      );
     }
 
     http.Response json(Object body, {int status = 200}) => http.Response(
@@ -291,6 +275,13 @@ void main() {
       status,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
+
+    test('Google girişi uygulamanın verdiği yöntemle açılır', () async {
+      backend = make((_) => json({}));
+      expect(backend.auth.currentUser, isNull);
+      await backend.auth.signInWithGoogle();
+      expect(googleOpened, 1);
+    });
 
     test('kelimeler 1000\'erli sayfalarla okunur', () async {
       backend = make((req) {

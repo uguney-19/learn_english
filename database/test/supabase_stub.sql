@@ -18,8 +18,9 @@ create schema auth;
 grant usage on schema auth to anon, authenticated;
 
 create table auth.users (
-  id    uuid primary key default gen_random_uuid(),
-  email text
+  id                 uuid primary key default gen_random_uuid(),
+  email              text,
+  raw_user_meta_data jsonb not null default '{}'
 );
 
 -- Testler kimliği `set request.jwt.claim.sub = '<uuid>'` ile ayarlar.
