@@ -133,8 +133,7 @@ class _StudentsBodyState extends State<_StudentsBody> {
                   _StudentRow(p, byUid[p.uid] ?? const []),
             ];
             final classNames = {
-              for (final c in widget.classes)
-                c.id: classLabel(c, widget.classes),
+              for (final c in widget.classes) c.id: classLabel(c),
             };
 
             return PageBody(
@@ -308,7 +307,7 @@ class _StudentDetailState extends State<_StudentDetail> {
                             for (final c in widget.classes)
                               DropdownMenuEntry(
                                 value: c.id,
-                                label: classLabel(c, widget.classes),
+                                label: classLabel(c),
                               ),
                           ],
                         ),

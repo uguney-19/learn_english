@@ -311,6 +311,6 @@ class ClassRoom {
   final String? teacherName;
   final DateTime? createdAt;
 
-  /// Listelerde gösterim: "5-A · Ayşe Hoca".
-  String get label => teacherName == null ? name : '$name · $teacherName';
+  /// Listelerde gösterim: "5-A / Ayşe Hoca".
+  String get label => teacherName == null ? name : '$name / $teacherName';
 }

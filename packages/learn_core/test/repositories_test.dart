@@ -89,7 +89,7 @@ void main() {
         'teacher_id': 't1',
         'teacher': {'display_name': '', 'email': 'ayse@okul.com'},
       });
-      expect(withTeacher.label, '5-A · ayse@okul.com');
+      expect(withTeacher.label, '5-A / ayse@okul.com');
     });
 
     test('quiz sınıf hedefi: seçilmemişse herkes, seçilmişse o sınıflar', () {

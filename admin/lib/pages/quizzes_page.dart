@@ -94,9 +94,7 @@ class _QuizzesPageState extends State<QuizzesPage> {
           builder: (context, snap) {
             final words = wordSnap.data ?? const <Word>[];
             final classes = classSnap.data ?? const <ClassRoom>[];
-            final classNames = {
-              for (final c in classes) c.id: classLabel(c, classes),
-            };
+            final classNames = {for (final c in classes) c.id: classLabel(c)};
             final ready = snap.hasData && wordSnap.hasData && classSnap.hasData;
             final header = PageHeader(
               title: 'Quizler',
@@ -551,7 +549,7 @@ class _QuizDialogState extends State<QuizDialog> {
             ),
             for (final c in widget.classes)
               FilterChip(
-                label: Text(classLabel(c, widget.classes)),
+                label: Text(classLabel(c)),
                 selected: _classIds.contains(c.id),
                 onSelected: (on) => setState(() {
                   on ? _classIds.add(c.id) : _classIds.remove(c.id);

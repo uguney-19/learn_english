@@ -266,12 +266,16 @@ void main() {
     await _tap(tester, find.widgetWithText(FilterChip, 'C1'));
     await _tap(tester, find.widgetWithText(FilterChip, 'A1'));
     // Yalnızca öğretmenin kendi sınıfı seçilebilir.
-    expect(find.widgetWithText(FilterChip, '5-A'), findsOneWidget);
-    await _tap(tester, find.widgetWithText(FilterChip, '5-A'));
+    // Sınıf etiketinde açan öğretmen de yazar.
+    expect(find.widgetWithText(FilterChip, '5-A / Ayşe Hoca'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(FilterChip, '5-A / Ayşe Hoca'));
     await _tap(tester, find.text('Kaydet'));
     expect(find.text('Kuşlar ve köpekler'), findsOneWidget);
     expect(find.text('Taslak'), findsOneWidget);
-    expect(find.text('5-A'), findsOneWidget); // yeni quizin kartında
+    expect(
+      find.text('5-A / Ayşe Hoca'),
+      findsOneWidget,
+    ); // yeni quizin kartında
     expect(find.text('Tüm öğrenciler'), findsOneWidget); // eski quiz
 
     final saved = _quiz(b, 'Kuşlar ve köpekler');
