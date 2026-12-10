@@ -26,6 +26,7 @@
 
 - Öğrenci uygulaması (Flutter, kök dizin) ve yönetim paneli (`admin/`, Flutter web); ortak kod `packages/learn_core`.
 - Arka uç Supabase. Veritabanı şeması `database/schema.sql`, canlıya uygulanan ekler `database/migrations/`.
+- Figma tasarımlarını koda aktarma kuralları: `docs/FIGMA_TASARIM_KURALLARI.md`.
 - Yalnızca Google ile giriş. Sınıfı olmayan öğrenci 6 haneli sınıf kodunu girmeden uygulamaya giremez.
 
 ## Test
